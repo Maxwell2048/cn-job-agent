@@ -1,13 +1,17 @@
 """The job graph (LangGraph): screen a JD, then match it against the
 experiences library requirement by requirement.
 
-    START -> load_posting -+-> rule_screen --+-> decide --reject------------------------> finalize -> END
-                           +-> extract ------+      |--review--> human_review --no------> finalize
-                                                    |               |yes
-                                                    +--pass---------+--Send x N--> match_one --> summarize -> finalize
+    START -> load_posting -+-> rule_screen --+-> decide --reject--------------------------------------> finalize -> END
+                           +-> extract ------+      |--review-----------------> human_review --no------> finalize
+                                                    |                               |yes
+                                                    +--pass--> cross_check --pass---+--Send x N--> match_one --> summarize
+                                                                     |--review--> human_review              -> finalize
 
 - rule_screen (screening agent, no model) and extract (job_rag_starter's
   requirement extraction, local model) run in parallel and join at decide.
+- cross_check (agents/crosscheck.py) has a reviewer model re-read a JD that
+  passed screening; a hard condition it confirms with a verbatim quote turns
+  the decision into review. It never rejects. Off with CN_CROSS_CHECK=false.
 - human_review pauses the run with interrupt(); the run is checkpointed in
   PostgreSQL, so it can be resumed later from another process with
   `cn-agent run --resume <run_id> --approve|--decline`.
@@ -30,9 +34,9 @@ from sqlalchemy import delete, select
 from .. import eligibility
 from ..db.models import AgentRun, CampusProgram, JobPosting, RequirementMatch, SearchProfile
 from ..db.session import session_scope
-from . import matching, report, screening
+from . import crosscheck, matching, report, screening
 
-GRAPH_VERSION = "2"
+GRAPH_VERSION = "3"
 SCREENED_CATEGORIES = {"location"}   # handled by rule_screen, not sent to evidence matching
 PROGRAM_FIELDS = ("title", "window_start", "window_end", "basis", "accepts_prior_unemployed", "status_text",
                   "deadline", "deadline_text", "cohort")
@@ -51,6 +55,7 @@ class JobState(TypedDict, total=False):
     rule_flags: list
     extraction: dict
     screening: dict
+    cross_check: dict
     approved: bool
     matches: Annotated[list, operator.add]
     summary: dict
@@ -71,31 +76,36 @@ def _timed(name, work):
     return run
 
 
+def load_context(database_url, posting_id, profile_name):
+    """The posting, the search profile and the linked company's programmes with their cohort verdicts."""
+    with session_scope(database_url) as s:
+        posting = s.get(JobPosting, posting_id)
+        if posting is None:
+            raise ValueError(f"没有编号为 {posting_id} 的岗位")
+        profile = s.scalar(select(SearchProfile).where(SearchProfile.name == profile_name))
+        if profile is None:
+            raise ValueError("数据库里还没有求职画像；先运行 cn-agent profile")
+        profile_dict = {k: getattr(profile, k) for k in PROFILE_FIELDS}
+        company = None
+        if posting.company is not None:
+            programs = s.scalars(select(CampusProgram).where(CampusProgram.company_id == posting.company_id)).all()
+            company = {"key": posting.company.key, "name": posting.company.name, "programs": []}
+            for p in programs:
+                verdict = eligibility.judge(p, profile_dict)
+                company["programs"].append({**{k: getattr(p, k) for k in PROGRAM_FIELDS},
+                                            "verdict": verdict.status, "verdict_label": verdict.label,
+                                            "verdict_reason": verdict.reason})
+        return {"posting": {k: getattr(posting, k) for k in POSTING_FIELDS}, "profile": profile_dict,
+                "company": company}
+
+
 def build_graph(toolkit, checkpointer=None):
     """Compile the graph. `toolkit` supplies the database URL, the local model,
     the requirement extractor and the evidence matcher (fakes in tests)."""
     url = toolkit.database_url
 
     def load_posting(state):
-        with session_scope(url) as s:
-            posting = s.get(JobPosting, state["posting_id"])
-            if posting is None:
-                raise ValueError(f"没有编号为 {state['posting_id']} 的岗位")
-            profile = s.scalar(select(SearchProfile).where(SearchProfile.name == toolkit.profile_name))
-            if profile is None:
-                raise ValueError("数据库里还没有求职画像；先运行 cn-agent profile")
-            profile_dict = {k: getattr(profile, k) for k in PROFILE_FIELDS}
-            company = None
-            if posting.company is not None:
-                programs = s.scalars(select(CampusProgram).where(CampusProgram.company_id == posting.company_id)).all()
-                company = {"key": posting.company.key, "name": posting.company.name, "programs": []}
-                for p in programs:
-                    verdict = eligibility.judge(p, profile_dict)
-                    company["programs"].append({**{k: getattr(p, k) for k in PROGRAM_FIELDS},
-                                                "verdict": verdict.status, "verdict_label": verdict.label,
-                                                "verdict_reason": verdict.reason})
-            return {"posting": {k: getattr(posting, k) for k in POSTING_FIELDS}, "profile": profile_dict,
-                    "company": company}
+        return load_context(url, state["posting_id"], toolkit.profile_name)
 
     def rule_screen(state):
         programs = (state.get("company") or {}).get("programs", [])
@@ -106,14 +116,15 @@ def build_graph(toolkit, checkpointer=None):
         return {"extraction": result}
 
     def decide(state):
-        extraction = state.get("extraction") or {}
-        requirements = extraction.get("requirements", [])
-        flags = screening.dedupe(state.get("rule_flags", [])
-                                 + screening.extraction_flags(requirements, state["profile"], state.get("rule_flags", [])))
-        decision = screening.decide(flags)
-        if not requirements and extraction.get("failed_batches") and decision != screening.REJECT:
-            decision = "error"
-        return {"screening": {"decision": decision, "flags": screening.sort_flags(flags)}}
+        return {"screening": screening.combine(state.get("rule_flags", []), state.get("extraction") or {},
+                                               state["profile"])}
+
+    def cross_check(state):
+        if not toolkit.cross_check_enabled():
+            return {}
+        result = crosscheck.review(toolkit.get_review_llm(), state["posting"], state["profile"], toolkit.today(),
+                                   votes=toolkit.review_votes())
+        return {"screening": crosscheck.apply(state["screening"], result), "cross_check": crosscheck.summary(result)}
 
     def human_review(state):
         answer = interrupt({
@@ -137,6 +148,13 @@ def build_graph(toolkit, checkpointer=None):
         if decision == "error" or (decision == screening.REJECT and not force):
             return "finalize"
         if decision == screening.REVIEW and not state.get("options", {}).get("auto_approve"):
+            return "human_review"
+        if decision == screening.PASS:
+            return "cross_check"
+        return fan_out(state)
+
+    def after_cross_check(state):
+        if state["screening"]["decision"] == screening.REVIEW and not state.get("options", {}).get("auto_approve"):
             return "human_review"
         return fan_out(state)
 
@@ -162,7 +180,8 @@ def build_graph(toolkit, checkpointer=None):
 
     graph = StateGraph(JobState)
     for name, work in (("load_posting", load_posting), ("rule_screen", rule_screen), ("extract", extract),
-                       ("decide", decide), ("human_review", human_review), ("summarize", summarize)):
+                       ("decide", decide), ("cross_check", cross_check), ("human_review", human_review),
+                       ("summarize", summarize)):
         graph.add_node(name, _timed(name, work))
     graph.add_node("finalize", finalize)
     graph.add_node("match_one", match_one)
@@ -170,7 +189,9 @@ def build_graph(toolkit, checkpointer=None):
     graph.add_edge("load_posting", "rule_screen")
     graph.add_edge("load_posting", "extract")
     graph.add_edge(["rule_screen", "extract"], "decide")
-    graph.add_conditional_edges("decide", after_decide, ["finalize", "human_review", "match_one", "summarize"])
+    graph.add_conditional_edges("decide", after_decide,
+                                ["finalize", "human_review", "cross_check", "match_one", "summarize"])
+    graph.add_conditional_edges("cross_check", after_cross_check, ["human_review", "match_one", "summarize"])
     graph.add_conditional_edges("human_review", after_review, ["finalize", "match_one", "summarize"])
     graph.add_edge("match_one", "summarize")
     graph.add_edge("summarize", "finalize")
@@ -201,7 +222,7 @@ def persist(toolkit, state, on_written=None):
     report_path = out_dir / "report.md"
     report_path.write_text(markdown, encoding="utf-8")
     result = {k: state.get(k) for k in ("run_id", "posting_id", "options", "company", "screening", "extraction",
-                                        "approved", "summary", "trace")}
+                                        "cross_check", "approved", "summary", "trace")}
     result["matches"] = matches
     (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str),
                                          encoding="utf-8")

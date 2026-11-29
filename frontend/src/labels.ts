@@ -37,7 +37,7 @@ export const COHORT: Record<string, string> = {
 
 export const NODE: Record<string, string> = {
   __start__: "开始", __end__: "结束", __resume__: "继续运行", __interrupt__: "暂停等你确认",
-  load_posting: "读取岗位", rule_screen: "规则筛选", extract: "提取要求", decide: "汇总决策",
+  load_posting: "读取岗位", rule_screen: "规则筛选", extract: "提取要求", decide: "汇总决策", cross_check: "复核模型",
   human_review: "人工确认", match_one: "证据匹配", summarize: "汇总评分", finalize: "报告入库",
   search: "搜索", save: "保存岗位",
 };

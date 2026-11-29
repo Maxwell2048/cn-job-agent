@@ -268,3 +268,14 @@ def decide(flags):
 
 def sort_flags(flags):
     return sorted(flags, key=lambda f: SEVERITY_RANK[f["severity"]])
+
+
+def combine(rule_flags, extraction, profile):
+    """The screening result from the rule flags and the extraction: flags, then the decision.
+    A run whose extraction produced nothing because the model failed is an error, not a pass."""
+    requirements = extraction.get("requirements", [])
+    flags = dedupe(rule_flags + extraction_flags(requirements, profile, rule_flags))
+    decision = decide(flags)
+    if not requirements and extraction.get("failed_batches") and decision != REJECT:
+        decision = "error"
+    return {"decision": decision, "flags": sort_flags(flags)}

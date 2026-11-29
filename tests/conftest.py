@@ -99,12 +99,14 @@ class FakeLLM:
     quoting the line verbatim (category from a keyword).
     judge_evidence: "direct" with a verbatim quote from the first candidate when
     the candidate shares a word with the requirement, else "insufficient".
+    cross_check: the blockers in `self.blockers` (a list, or a function of the vote number).
     """
     model = "fake-llm"
     prompt_char_budget = 200_000
 
-    def __init__(self, fail_extraction=False):
+    def __init__(self, fail_extraction=False, blockers=None):
         self.fail_extraction = fail_extraction
+        self.blockers = blockers or []
         self.tasks = []
 
     def estimate_context(self, task, system_prompt, payload, schema):
@@ -141,6 +143,12 @@ class FakeLLM:
             return {"requirement_id": requirement["requirement_id"], "verdict": "insufficient",
                     "reason": "当前检索资料未提供证据", "evidence": [], "missing_aspects": [requirement["text"]],
                     "questions_for_user": []}
+        if task == "cross_check":
+            vote = self.tasks.count("cross_check") - 1
+            blockers = self.blockers(vote) if callable(self.blockers) else self.blockers
+            if isinstance(blockers, Exception):
+                raise blockers
+            return {"blockers": blockers}
         raise AssertionError(task)
 
 
@@ -164,10 +172,20 @@ def _toolkit_base():
 class FakeToolkit(_toolkit_base()):
     """The real Toolkit (real jd_parser and EvidenceMatcher) around a fake model and embedder."""
 
-    def __init__(self, url, llm, embedder, outputs):
+    def __init__(self, url, llm, embedder, outputs, votes=1, cross_check=True):
         super().__init__(get_settings(), database_url=url)
         self.outputs_dir = outputs
         self._built.update(llm=llm, embedder=embedder)
+        self._votes, self._cross_check = votes, cross_check
+
+    def review_votes(self):
+        return self._votes
+
+    def cross_check_enabled(self):
+        return self._cross_check
+
+    def get_review_llm(self):
+        return self.get_llm()
 
     def today(self):
         from datetime import date

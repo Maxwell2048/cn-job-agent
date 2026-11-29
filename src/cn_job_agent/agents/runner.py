@@ -17,6 +17,7 @@ from langgraph.types import Command
 from ..db.models import AgentRun, JobPosting
 from ..db.session import session_scope
 from ..rag import bridge
+from . import crosscheck
 from . import graph as job_graph
 from . import matching
 
@@ -52,6 +53,22 @@ class Toolkit:
     def get_llm(self):
         return self._once("llm", lambda: matching.build_llm(self.settings))
 
+    def cross_check_enabled(self):
+        return bool(self.settings.cross_check)
+
+    def review_votes(self):
+        return self.settings.votes
+
+    def get_review_llm(self):
+        """The cross-check reviewer; the main model itself unless CN_REVIEW_* points elsewhere."""
+        s = self.settings
+        same = (s.review_provider_name == (s.llm_provider or "local").strip().lower()
+                and not s.review_model and not s.review_base_url)
+        if same:
+            return self.get_llm()
+        from .. import llm
+        return self._once("review_llm", lambda: llm.build_review_llm(s))
+
     def get_embedder(self):
         from ..rag.embedder import E5Embedder
         return self._once("embedder", lambda: E5Embedder(bridge.search_module(self.settings.job_rag_home).MODEL,
@@ -69,10 +86,13 @@ class Toolkit:
         home = self.settings.job_rag_home
         out = {"graph": job_graph.GRAPH_VERSION,
                "extraction_prompt": bridge.load(home, "jd_parser").EXTRACTION_PROMPT_VERSION,
-               "judgment_prompt": bridge.load(home, "evidence_matcher").JUDGMENT_PROMPT_VERSION}
+               "judgment_prompt": bridge.load(home, "evidence_matcher").JUDGMENT_PROMPT_VERSION,
+               "cross_check_prompt": crosscheck.PROMPT_VERSION}
         if "llm" in self._built:
             out["model"] = getattr(self._built["llm"], "model", "")
             out["provider"] = self.settings.llm_provider
+        if "review_llm" in self._built:
+            out["review_model"] = getattr(self._built["review_llm"], "model", "")
         return out
 
 

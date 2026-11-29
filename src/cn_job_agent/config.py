@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     # Local model config in job_rag_starter's format (defaults to its config.local.json)
     llm_config: Path | None = None
+    # Cross-check: a reviewer model re-reads every JD that screening passed (agents/crosscheck.py).
+    # Empty provider/model/base URL: the same as the main model. For a local reviewer on another
+    # port, set CN_REVIEW_PROVIDER=local, CN_REVIEW_BASE_URL=http://127.0.0.1:18080/v1 and CN_REVIEW_MODEL.
+    cross_check: bool = True
+    review_provider: str = ""
+    review_model: str = ""
+    review_base_url: str = ""
+    review_api_key: SecretStr | None = None
+    # Reviewer passes per JD. Empty: 3 for a local reviewer (repetition is free), 1 for a cloud API.
+    review_votes: int | None = None
     # Chinese base resume (private JSON: name, contact, education, confirmed skills) for the materials agent
     resume_base: Path | None = None                 # env CN_RESUME_BASE
     greeting_max_chars: int = 150
@@ -50,6 +60,16 @@ class Settings(BaseSettings):
         if self.match_concurrency:
             return max(1, self.match_concurrency)
         return 2 if (self.llm_provider or "local").strip().lower() == "local" else 8
+
+    @property
+    def review_provider_name(self) -> str:
+        return (self.review_provider or self.llm_provider or "local").strip().lower()
+
+    @property
+    def votes(self) -> int:
+        if self.review_votes:
+            return max(1, self.review_votes)
+        return 3 if self.review_provider_name == "local" else 1
 
     @property
     def llm_config_file(self) -> Path:

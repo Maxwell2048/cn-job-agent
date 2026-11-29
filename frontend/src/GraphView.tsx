@@ -13,11 +13,12 @@ const LAYOUT: Record<string, [number, number]> = {
   rule_screen: [180, 182],
   extract: [460, 182],
   decide: [320, 262],
-  human_review: [140, 344],
-  match_one: [440, 344],
-  summarize: [440, 424],
-  finalize: [320, 504],
-  __end__: [320, 578],
+  cross_check: [520, 340],
+  human_review: [150, 420],
+  match_one: [400, 420],
+  summarize: [400, 500],
+  finalize: [320, 580],
+  __end__: [320, 654],
 };
 
 export interface NodeState {
@@ -30,7 +31,7 @@ export interface NodeState {
 }
 
 function position(id: string, index: number): [number, number] {
-  return LAYOUT[id] ?? [90 + (index % 4) * 160, 650 + Math.floor(index / 4) * 70];
+  return LAYOUT[id] ?? [90 + (index % 4) * 160, 730 + Math.floor(index / 4) * 70];
 }
 
 /** A plain edge counts as taken when both ends ran. A conditional edge counts only
@@ -56,7 +57,7 @@ export default function GraphView({ graph, state }: { graph: GraphShape; state: 
   const unknown = graph.nodes.filter((n) => !LAYOUT[n.id]).map((n) => n.id);
   const taken = takenEdges(graph, state);
   const pos = (id: string) => position(id, unknown.indexOf(id));
-  const height = unknown.length ? 650 + Math.ceil(unknown.length / 4) * 70 : 610;
+  const height = unknown.length ? 730 + Math.ceil(unknown.length / 4) * 70 : 690;
 
   return (
     <svg className="graph" viewBox={`50 0 560 ${height}`} role="img" aria-label="Agent 图：节点和执行路径">

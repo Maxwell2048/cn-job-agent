@@ -12,6 +12,7 @@ Privacy: with a cloud provider, JD text, the search profile and excerpts of
 the experiences library are sent to that provider. Nothing falls back from
 the local model to a cloud API on its own; the provider is always explicit.
 """
+import json
 import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -130,6 +131,40 @@ def resolve(settings):
         "diagnostics_dir": str(settings.state_dir / "llm_diagnostics"),
     }
     return Resolved(provider.key, provider.label, model, base_url, True, config)
+
+
+def resolve_review(settings):
+    """The reviewer model for the cross-check (CN_REVIEW_*); unset fields follow the main model.
+
+    A local reviewer on its own port is pinned to that one endpoint: job_rag_starter's config is
+    copied with `local_model_endpoints` replaced, so the probe only ever looks at the reviewer's port."""
+    name = settings.review_provider_name
+    if name == LOCAL and (settings.review_base_url or settings.review_model):
+        local_llm = bridge.load(settings.job_rag_home, "local_llm")
+        raw = json.loads(settings.llm_config_file.read_text(encoding="utf-8-sig"))
+        current = raw if settings.review_base_url else local_llm.load_config(settings.llm_config_file)
+        raw["base_url"] = settings.review_base_url or current["base_url"]
+        raw["model"] = settings.review_model or current["model"]
+        raw["local_model_endpoints"] = [{"base_url": raw["base_url"], "model": raw["model"]}]
+        settings.state_dir.mkdir(parents=True, exist_ok=True)
+        pinned = settings.state_dir / "review_local_config.json"
+        pinned.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        config = local_llm.load_config(pinned)
+        config["diagnostics_dir"] = str(settings.state_dir / "llm_diagnostics")
+        return Resolved(LOCAL, "本机复核模型", config["model"], config["base_url"], False, config)
+    overrides = {"llm_provider": name}
+    if settings.review_model:
+        overrides["llm_model"] = settings.review_model
+    if settings.review_base_url:
+        overrides["llm_base_url"] = settings.review_base_url
+    if settings.review_api_key is not None:
+        overrides["llm_api_key"] = settings.review_api_key
+    return resolve(settings.model_copy(update=overrides))
+
+
+def build_review_llm(settings):
+    """The reviewer's JSON adapter; the same object as the main model when nothing is overridden."""
+    return build_json_llm(settings, resolve_review(settings))
 
 
 def register_cloud_adapter(job_rag_home):
