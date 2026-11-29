@@ -7,7 +7,30 @@
 
 用多个 Agent 协作查找国内的 Agent 开发、AI 全栈、数据和技术支持岗位：先确认求职意向，再按届别窗口、城市和证据匹配筛选岗位。经历库和证据检索复用 [job_rag_starter](../job_rag_starter)。
 
-> 当前完成 **P3 和材料 Agent**：搜索规划 Agent 从企业校招官网采集岗位，LangGraph 调度筛选 Agent 和匹配 Agent，给出带原文引用的中文匹配报告；材料 Agent 为匹配好的岗位写定制中文简历和 BOSS 直聘打招呼语；网页界面可以实时看 Agent 的执行轨迹，并在网页上批准或放弃暂停的运行。
+> 当前完成 **P3、材料 Agent 和持续搜索**：搜索规划 Agent 从 31 个企业招聘站和高校就业网采集岗位，LangGraph 调度筛选、复核和匹配 Agent，给出带原文引用的中文匹配报告；材料 Agent 为匹配好的岗位写定制中文简历和 BOSS 直聘打招呼语；`cn-agent watch` 按间隔循环采集、处理并写简报；网页界面可以实时看 Agent 的执行轨迹，并在网页上批准或放弃暂停的运行。
+
+## 持续搜索与准确率
+
+本地模型可以不计成本地反复运行，所以准确率靠流程保证，而不是靠单次判断：
+
+| 环节 | 怎么保证 |
+| --- | --- |
+| 硬性条件 | 工作年限、学历、届别窗口、城市、年龄等由规则判断，每条结论附 JD 原文；模型单方面的判断从不筛掉岗位 |
+| 复核 Agent | 筛选通过、即将推荐的岗位，再交给复核模型（可以是另一个更大的模型，`CN_REVIEW_*`）找出求职者不满足的硬性条件。每条必须附 JD 原文，代码逐字核对，对不上的丢弃并计数；按不同措辞跑多次（本地默认 3 次），至少一半一致才算数，转成"需要你确认"；少数意见只作提示 |
+| 评测集 | `cn-agent eval export` 把岗位写进标注文件，你填 fit / no_fit；`eval score` 算推荐精确率、召回率和转人工比例；`eval rescreen` 用当前配置的模型重跑筛选和复核（不改动岗位和运行记录），换模型或改提示词后对比 |
+| 增量 | 每次采集给再次出现的岗位记 `last_seen_at`；同一岗位的 JD 内容变了就更新原文并重新排队；推荐过的岗位 14 天没再出现，在简报里标"可能已下线" |
+| 简报 | 两张清单：新的高置信匹配（证据分 ≥ 60），和需要你判断的岗位（附原因和原文） |
+
+```powershell
+.\.venv\Scripts\cn-agent.exe watch --once           # 采集 → 处理新岗位 → 简报，只跑一轮
+.\.venv\Scripts\cn-agent.exe watch --interval 6     # 每 6 小时一轮，Ctrl+C 停止；不安装系统任务
+.\.venv\Scripts\cn-agent.exe digest --hours 24      # 只看简报
+.\.venv\Scripts\cn-agent.exe eval export --limit 100
+.\.venv\Scripts\cn-agent.exe eval score
+.\.venv\Scripts\cn-agent.exe eval rescreen
+```
+
+模型离线时 watch 只采集不处理，新岗位留到下一轮；需要你判断的岗位一律暂停，不会自动批准。简报写在 `outputs/digest/`，标注文件默认在 `state/eval/labels.yaml`，都不进 git。
 
 ## 材料 Agent：中文简历和打招呼语
 
@@ -59,9 +82,9 @@ flowchart LR
 
 | 部分 | 说明 |
 | --- | --- |
-| 采集工具 | 读取企业校招官网自己页面调用的公开 JSON 接口，不登录、不过验证码、每个网站每秒最多 1 次请求。目前支持腾讯（join.qq.com）和 zhiye 平台上的科大讯飞、传音；新网站加一个 collector 即可 |
+| 采集工具 | 读取企业招聘官网自己页面调用的公开接口，不登录、不过验证码、不计算签名、不解密，每个网站每秒最多 1 次请求，连接失败重试一次。31 个来源：腾讯；zhiye 平台 14 家（讯飞、传音、中金、国信、宇树、石头、曙光、大华、欣旺达、纳思达、京东方、新华三、迈瑞、中国人寿）和用同一平台的 vivo；飞书招聘 5 家（字节、小米、蔚来、小鹏、拓竹）；阿里、美团、京东、快手、小红书、百度、拼多多、OPPO、亚马逊、英伟达（Workday）；华中科技大学就业信息网。各站点的情况见 [docs/source_survey_2026-11-28.md](docs/source_survey_2026-11-28.md) |
 | Agent 模式 | LangGraph 工具调用循环：模型自己决定在哪个网站搜什么关键词，读搜索结果的标题，判断哪些岗位符合求职画像再保存，每次保存写一句理由。工具只返回标题和城市，模型必须先搜到才能保存 |
-| 规则模式 | 同样三个工具、固定计划：每个届别窗口没排除的网站 × 每个岗位关键词，保留标题含关键词、在目标城市、不是实习和资深岗的结果。英文关键词按整词匹配（RAG 不会匹配 storage） |
+| 规则模式 | 同样三个工具、固定计划：每个届别窗口没排除的网站 × 每个岗位关键词，保留标题含关键词、在目标城市、不是实习、中高级和管理岗的结果。英文关键词按整词匹配（RAG 不会匹配 storage），"支持""服务"这类宽泛词不单独搜索；保存名额按网站平均分配。高校就业网的公告标题只写单位名，改为读正文匹配关键词 |
 | auto 模式 | 模型可用且工具调用成功就用 Agent，否则自动改用规则模式，原因记在采集记录里 |
 | 采集记录 | `collection_runs` 表保存每次搜了什么、看到和保存了多少、Agent 的每次工具调用 |
 
@@ -69,7 +92,6 @@ flowchart LR
 .\.venv\Scripts\cn-agent.exe collect                     # auto 模式
 .\.venv\Scripts\cn-agent.exe collections --trace         # 看 Agent 的工具调用过程
 .\.venv\Scripts\cn-agent.exe run --pending --limit 5     # 依次筛选、匹配新采集的岗位
-.\.venv\Scripts\cn-agent.exe schedule install --time 09:00   # Windows 任务计划：每天采集并处理
 ```
 
 ## Agent 图（P1）
@@ -85,7 +107,9 @@ flowchart TD
     D -- 需确认 --> H[human_review<br/>interrupt 暂停等你确认]
     H -- 不继续 --> F
     H -- 继续 --> M
-    D -- 通过 --> M[match_one × N<br/>匹配 Agent：Send 按要求并行]
+    D -- 通过 --> C{cross_check<br/>复核 Agent：第二个模型 + 多次投票}
+    C -- 确认有硬性不符 --> H
+    C -- 通过 --> M[match_one × N<br/>匹配 Agent：Send 按要求并行]
     M --> SUM[summarize<br/>证据覆盖评分]
     SUM --> F
     F --> E([结束])
@@ -96,6 +120,7 @@ flowchart TD
 | `rule_screen` | 不用模型，逐句检查工作年限、博士学历、第一学历 985/211、QS 排名、年龄、实习岗、外语、城市，以及已知企业的校招届别窗口。每条结论都附 JD 原文 |
 | `extract` | 复用 job_rag_starter 的 `jd_parser`：语言模型把 JD 拆成逐条要求，引用必须能在原文里逐字找到 |
 | `decide` | 规则结论和模型提取的经验要求交叉核对：硬性不符直接筛掉，有疑问的交给你确认；模型单方面的判断从不直接筛掉岗位 |
+| `cross_check` | 复核模型找求职者不满足的硬性条件，引用逐字核对，多次投票；确认的条件转人工确认，从不直接筛掉。`CN_CROSS_CHECK=false` 关闭 |
 | `human_review` | `interrupt()` 暂停，进度存在 PostgreSQL（`PostgresSaver`）；隔天在另一个进程里 `--approve` 也能接着跑 |
 | `match_one` | 用 `Send` 每条要求一个分支并行跑，复用 job_rag_starter 的 `EvidenceMatcher`（direct / related / insufficient 和逐字引用校验），检索换成 pgvector |
 | `finalize` | 写 `outputs/<运行编号>/report.md` 和 `result.json`，结果写进 `agent_runs` 和 `requirement_matches` 表 |

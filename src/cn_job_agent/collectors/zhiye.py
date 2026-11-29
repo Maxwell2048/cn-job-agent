@@ -20,14 +20,20 @@ def city_of(loc_name):
 
 
 class ZhiyeCollector:
-    def __init__(self, http, host, company_key, company_name, channels=("campus",)):
+    """One zhiye tenant. `base_url` is for a company that serves the same platform from its own domain
+    (vivo: hr-campus.vivo.com, which also needs its `portal_id`); job links then point at that site's home
+    page, because its detail route is not the zhiye one."""
+
+    def __init__(self, http, host, company_key, company_name, channels=("campus",), base_url=None, portal_id=""):
         self.http = http
         self.host = host
         self.key = f"zhiye:{host}"
         self.company_key = company_key
         self.company_name = company_name
         self.channels = tuple(channels)
-        self.base = f"https://{host}.zhiye.com"
+        self.own_domain = bool(base_url)
+        self.base = (base_url or f"https://{host}.zhiye.com").rstrip("/")
+        self.portal_id = portal_id
 
     def search(self, keyword, limit=40):
         jobs, page = [], 0
@@ -35,7 +41,7 @@ class ZhiyeCollector:
         codes = [CATEGORY[c] for c in self.channels]
         while len(jobs) < limit:
             body = {"PageIndex": page, "PageSize": PAGE_SIZE, "Category": codes, "KeyWords": keyword,
-                    "SpecialType": 0, "PortalId": "",
+                    "SpecialType": 0, "PortalId": self.portal_id,
                     "DisplayFields": ["Category", "Kind", "LocId", "PostDate", "ClassificationOne"]}
             data = self.http.request("POST", f"{self.base}/api/Jobad/GetJobAdPageList", json=body, headers=headers)
             if data.get("Code") != 200:
@@ -48,7 +54,7 @@ class ZhiyeCollector:
                 # /campus/detail opens any posting of the tenant, social ones included (/social/detail does not).
                 job = ListedJob(source=self.key, external_id=str(row["Id"]), company_key=self.company_key,
                                 title=row.get("JobAdName", ""), cities=cities, channel=channel,
-                                url=f"{self.base}/campus/detail?jobAdId={row['Id']}",
+                                url=f"{self.base}/" if self.own_domain else f"{self.base}/campus/detail?jobAdId={row['Id']}",
                                 posted_at=(row.get("PostDate") or "")[:10], category=row.get("Category") or "")
                 # Category and post date live on the posting, not in the JD text the model reads.
                 job.jd_text = compose_jd(job.title, self.company_name, [

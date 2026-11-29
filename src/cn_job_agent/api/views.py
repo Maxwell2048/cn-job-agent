@@ -112,13 +112,13 @@ def overview(session):
 
 def collection_brief(run):
     return {"id": run.id, "mode": run.mode, "status": run.status, "stats": {k: v for k, v in (run.stats or {}).items()
-                                                                              if k != "saved_ids"},
+                                                                              if k not in ("saved_ids", "changed_ids")},
             "started_at": iso(run.started_at), "finished_at": iso(run.finished_at), "error": run.error}
 
 
 def collection_detail(run):
     return {**collection_brief(run), "plan": run.plan or [], "trace": run.trace or [],
-            "saved": (run.stats or {}).get("saved_ids", [])}
+            "saved": (run.stats or {}).get("saved_ids", []), "changed": (run.stats or {}).get("changed_ids", [])}
 
 
 def insights(session):

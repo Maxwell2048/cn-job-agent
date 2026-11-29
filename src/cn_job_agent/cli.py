@@ -17,12 +17,16 @@
     cn-agent runs                   recent runs
     cn-agent graph                  the job graph as Mermaid
     cn-agent llm check              is the local model reachable?
+    cn-agent watch [--once]         collect, process new postings and write a digest, every 6 hours
+    cn-agent digest                 new confident matches and postings waiting for a decision
+    cn-agent eval export|score|rescreen   accuracy against your own labels
 """
 import argparse
 import json
 import subprocess
 import sys
 from datetime import date
+from pathlib import Path
 
 from sqlalchemy import func, select
 
@@ -494,6 +498,64 @@ def cmd_interview(args, settings):
     return 0
 
 
+def cmd_watch(args, settings):
+    from .agents import watch
+    done = watch.watch(settings, interval_hours=args.interval, cycles=1 if args.once else None, on_line=_out,
+                       mode=args.mode, limit=args.limit, min_score=args.min_score)
+    return 0 if done else 1
+
+
+def cmd_digest(args, settings):
+    from datetime import datetime, timedelta, timezone
+
+    from .agents import watch
+    digest = watch.build_digest(settings.database_url, datetime.now(timezone.utc) - timedelta(hours=args.hours),
+                                min_score=args.min_score)
+    text = watch.render(digest)
+    _out(text)
+    if args.save:
+        _out(f"已保存：{watch.write_digest(settings, digest)}")
+    return 0
+
+
+def _print_eval(report):
+    pct = lambda v: "—" if v is None else f"{v:.0%}"   # noqa: E731
+    _out(f"已标注 {report['labelled']} 个，系统推荐 {report['recommended']} 个")
+    _out(f"推荐精确率 {pct(report['precision'])}（推荐的岗位里你标为 fit 的比例）")
+    _out(f"召回率 {pct(report['recall'])}（你标为 fit 的岗位里被推荐的比例）")
+    _out(f"转人工比例 {pct(report['review_rate'])}，处理出错 {report['errors_in_processing']} 个")
+    if report.get("not_processed"):
+        _out(f"还没处理的已标注岗位 {report['not_processed']} 个（不计入）")
+    for key, n in report["confusion"].items():
+        _out(f"  {key}: {n}")
+    for m in report["mistakes"]:
+        _out(f"  [{m['kind']}] 岗位 {m['posting_id']} {m['title']}  {m['detail']}")
+
+
+def cmd_eval(args, settings):
+    from .agents import evaluate
+    path = args.file or evaluate.default_path(settings)
+    if args.eval_command == "export":
+        added, total = evaluate.export_labels(settings.database_url, path, limit=args.limit,
+                                              statuses=args.status or None)
+        _out(f"新增 {added} 个岗位，共 {total} 个：{path}")
+        _out("在文件里给每个岗位填 label（fit / no_fit / unsure），然后运行 cn-agent eval score")
+        return 0
+    items = evaluate.load_labels(path)
+    if not evaluate.judged(items):
+        raise SystemExit(f"{path} 里还没有标注 fit 或 no_fit 的岗位；先 cn-agent eval export 再填写")
+    if args.eval_command == "score":
+        _print_eval(evaluate.score_current(settings.database_url, items))
+        return 0
+    from .agents import runner
+    toolkit = runner.Toolkit(settings)
+    report, out = evaluate.rescreen(toolkit, items, settings.outputs_dir / "eval",
+                                    on_item=lambda item, pred: _out(f"  岗位 {item['posting_id']} → {pred}"))
+    _print_eval(report)
+    _out(f"逐条结果：{out}")
+    return 0
+
+
 def cmd_serve(args, settings):
     import uvicorn
 
@@ -594,6 +656,31 @@ def build_parser():
     check.add_argument("--ping", action="store_true")
     check.set_defaults(func=cmd_llm_check)
     llm.add_parser("providers", help="支持的服务商").set_defaults(func=cmd_llm_providers)
+    watch = sub.add_parser("watch", help="持续搜索：采集 → 处理新岗位 → 简报，按间隔循环（Ctrl+C 停止）")
+    watch.add_argument("--once", action="store_true", help="只跑一轮")
+    watch.add_argument("--interval", type=float, default=6.0, help="两轮之间的小时数")
+    watch.add_argument("--mode", choices=["rules", "auto", "agent"], default="rules",
+                       help="采集模式；默认 rules，每轮的搜索计划相同，结果可以对比")
+    watch.add_argument("--limit", type=int, default=30, help="每轮最多处理几个新岗位")
+    watch.add_argument("--min-score", type=int, default=60, help="进入“高置信匹配”的最低证据分")
+    watch.set_defaults(func=cmd_watch)
+    digest = sub.add_parser("digest", help="简报：新的高置信匹配和需要你判断的岗位")
+    digest.add_argument("--hours", type=float, default=24.0, help="统计最近几小时")
+    digest.add_argument("--min-score", type=int, default=60)
+    digest.add_argument("--save", action="store_true", help="同时保存到 outputs/digest/")
+    digest.set_defaults(func=cmd_digest)
+    ev = sub.add_parser("eval", help="评测集：用你的标注衡量推荐准确率").add_subparsers(dest="eval_command",
+                                                                                   required=True)
+    for name, text in (("export", "把岗位写进标注文件（已填的标注保留）"),
+                       ("score", "标注 vs 系统当前结论"),
+                       ("rescreen", "用当前配置的模型重新筛选和复核已标注岗位（不改动岗位和运行记录）")):
+        cmd = ev.add_parser(name, help=text)
+        cmd.add_argument("--file", type=Path, default=None, help="标注文件，默认 state/eval/labels.yaml")
+        if name == "export":
+            cmd.add_argument("--limit", type=int, default=100)
+            cmd.add_argument("--status", action="append",
+                             help="只导出这些状态的岗位，可重复：matched、review、screened_out、new")
+        cmd.set_defaults(func=cmd_eval)
     return parser
 
 

@@ -1,0 +1,32 @@
+"""Rules-mode keyword and title decisions, and the per-site save budget (no database)."""
+import pytest
+
+from cn_job_agent.agents.planner import EXCLUDE_TITLE, Workspace, matched_keywords, role_keywords
+
+PROFILE = {"roles": [{"key": "support", "label": "技术支持", "keywords": ["技术支持", "IT 支持", "Python 后端"]}]}
+
+
+def test_broad_parts_of_keywords_are_not_searched_alone():
+    words = role_keywords(PROFILE)
+    assert "支持" not in words and "IT" not in words
+    assert {"技术支持", "IT 支持", "Python", "后端"} <= set(words)
+    assert matched_keywords("销售工程师（生命信息与支持产品）", words) == []
+    assert matched_keywords("技术支持工程师（IT方向）", words) == ["技术支持"]
+
+
+@pytest.mark.parametrize("title, excluded", [
+    ("技术支持部负责人（储能）", True), ("技术支持培训主管", True), ("中级嵌入式软件开发工程师", True),
+    ("Agent开发实习生", True), ("Senior SDE", True),
+    ("技术支持工程师", False), ("【2027】数据分析工程师-武汉", False), ("AI全栈开发工程师", False),
+])
+def test_title_exclusions(title, excluded):
+    assert bool(EXCLUDE_TITLE.search(title)) is excluded
+
+
+def test_the_save_budget_is_shared_per_site():
+    ws = Workspace("", {}, {}, "r", max_saves=10)
+    ws.per_source = 2
+    ws.saved = [{"source": "a"}, {"source": "a"}]
+    ws.seen[("a", "3")] = object()
+    result = ws.save_jobs("a", ["3"])
+    assert result["saved"] == [] and "按网站平均分配" in result["errors"][0]

@@ -84,6 +84,7 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
         with session_scope(url) as s:
             run = s.get(CollectionRun, run_id)
             run.mode, run.status, run.error = used, status, error
-            run.plan, run.stats, run.trace = ws.plan, {**ws.stats(), "saved_ids": ws.saved}, trace
+            run.plan, run.stats, run.trace = ws.plan, {**ws.stats(), "saved_ids": ws.saved,
+                                                      "changed_ids": ws.changed}, trace
             run.finished_at = datetime.now(timezone.utc)
     return CollectionOutcome(run_id, used, status, ws.stats(), ws.saved, ws.plan, error)

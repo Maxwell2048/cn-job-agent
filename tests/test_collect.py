@@ -169,3 +169,37 @@ def test_social_postings_are_saved_with_their_channel(sites):
     with session_scope(sites["url"]) as s:
         row = s.scalar(select(JobPosting).where(JobPosting.source == "good", JobPosting.external_id == "21"))
         assert row is not None and row.channel == "social"
+
+
+class FakeCareerCentre:
+    """A university career site: titles name only the employer, the text names the roles."""
+    key, company_key, company_name, announcements = "uni:test", "", "某大学就业网", True
+
+    def __init__(self):
+        self.reads = 0
+
+    def search(self, keyword, limit=40):
+        assert keyword == ""
+        return [ListedJob(source=self.key, external_id=str(i), company_key="", title=title, url=f"https://u.test/{i}")
+                for i, title in ((1, "星河科技2027届校园招聘"), (2, "某中学2027年教师招聘"),
+                                 (3, "星河科技2027届实习生招聘"))]
+
+    def detail(self, job):
+        if job.jd_text:           # like HustCollector: the text is read once
+            return job
+        self.reads += 1
+        body = "招聘 Agent 开发工程师，地点深圳" if job.external_id == "1" else "招聘语文教师"
+        job.jd_text, job.company_name = f"{job.title}\n{body}\n", job.title[:4]
+        return job
+
+
+def test_rules_mode_reads_announcement_text_for_university_sites(sites):
+    with session_scope(sites["url"]) as s:
+        s.query(JobPosting).filter(JobPosting.source == "uni:test").delete()
+    centre = FakeCareerCentre()
+    outcome = collect(get_settings(), mode="rules", database_url=sites["url"], collectors={"uni:test": centre})
+    assert [x["id"] for x in outcome.saved] == ["1"] and "正文含岗位关键词 Agent" in outcome.saved[0]["reason"]
+    assert centre.reads == 2          # the internship is skipped on its title, the others are read once each
+    with session_scope(sites["url"]) as s:
+        posting = s.scalar(select(JobPosting).where(JobPosting.source == "uni:test"))
+        assert posting.company_name == "星河科技" and posting.channel == "campus"

@@ -147,6 +147,9 @@ class JobPosting(Base):
     # new -> screened_out | review | matched | failed
     status: Mapped[str] = mapped_column(String(16), default="new", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Collected postings: when the site last listed it, and when its JD text last changed there.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    jd_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     company: Mapped[Company | None] = relationship()
     runs: Mapped[list["AgentRun"]] = relationship(back_populates="posting", cascade="all, delete-orphan",

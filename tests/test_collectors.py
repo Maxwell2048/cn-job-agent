@@ -9,7 +9,7 @@ from cn_job_agent.collectors.zhiye import city_of
 
 
 def http_with(handler):
-    return Http(transport=httpx.MockTransport(handler), min_interval=0)
+    return Http(transport=httpx.MockTransport(handler), min_interval=0, retry_wait=0)
 
 
 def tencent_row(i, title, cities="深圳总部 北京 "):

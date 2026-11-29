@@ -90,3 +90,31 @@ def add_posting(session, text, source="manual", title="", company_name="", city=
     session.add(posting)
     session.flush()
     return posting, True
+
+
+def refresh_listed(session, source, jobs, now):
+    """Postings this source just listed again: stamp last_seen_at, and when the listing carries
+    JD text that differs from the stored one, store the new text and set the posting back to "new"
+    so it is screened and matched again. Returns the ids of postings whose JD changed."""
+    by_id = {j.external_id: j for j in jobs}
+    if not by_id:
+        return []
+    rows = session.scalars(select(JobPosting).where(JobPosting.source == source,
+                                                    JobPosting.external_id.in_(list(by_id)))).all()
+    changed = []
+    for row in rows:
+        row.last_seen_at = now
+        text = by_id[row.external_id].jd_text
+        if not text or not text.strip():
+            continue
+        text = normalize(text)
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if digest == row.jd_sha256:
+            continue
+        if session.scalar(select(JobPosting.id).where(JobPosting.jd_sha256 == digest)) is not None:
+            continue          # the new text is already stored as another posting
+        row.jd_text, row.jd_sha256, row.jd_changed_at = text, digest, now
+        if row.status not in ("new",):
+            row.status = "new"
+        changed.append(row.id)
+    return changed

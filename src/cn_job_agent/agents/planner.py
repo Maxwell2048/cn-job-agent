@@ -15,6 +15,7 @@ rules mode   the same tools driven by a fixed plan: every role keyword on
 """
 import json
 import re
+from datetime import datetime, timezone
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -31,7 +32,9 @@ from ..db.session import session_scope
 from . import postings
 
 # Titles the rules mode never keeps: internships (the job seeker has graduated) and senior roles.
-EXCLUDE_TITLE = re.compile(r"实习|intern|专家|资深|高级|总监|经理|leader|lead\b|senior|principal|staff\b", re.I)
+# 中级 (mid-level) and team-lead words too: the profile looks for entry-level roles.
+EXCLUDE_TITLE = re.compile(r"实习|intern|专家|资深|高级|中级|总监|经理|主管|负责人|leader|lead\b|senior|principal|staff\b",
+                           re.I)
 
 
 class Workspace:
@@ -48,6 +51,8 @@ class Workspace:
         self.plan = []
         self.seen = {}
         self.saved, self.duplicates, self.errors = [], [], []
+        self.changed = []          # postings listed again with a changed JD (set back to new)
+        self.per_source = None     # rules mode shares max_saves out per site
 
     # ---------------------------------------------------------------- tools
     def list_sources(self):
@@ -83,6 +88,12 @@ class Workspace:
             self.plan.append({"source": source, "keyword": keyword, "hits": 0, "error": str(exc)})
             return {"error": str(exc)}
         known = self._known_ids(source, [j.external_id for j in jobs])
+        if known:
+            with session_scope(self.database_url) as s:
+                for posting_id in postings.refresh_listed(s, source, [j for j in jobs if j.external_id in known],
+                                                          datetime.now(timezone.utc)):
+                    if posting_id not in self.changed:
+                        self.changed.append(posting_id)
         rows = []
         for job in jobs:
             self.seen[(source, job.external_id)] = job
@@ -98,6 +109,9 @@ class Workspace:
         for external_id in ids:
             if len(self.saved) >= self.max_saves:
                 result["errors"].append(f"本次运行最多保存 {self.max_saves} 个岗位，已达上限")
+                break
+            if self.per_source and sum(1 for x in self.saved if x["source"] == source) >= self.per_source:
+                result["errors"].append(f"{source} 本次最多保存 {self.per_source} 个岗位（按网站平均分配）")
                 break
             job = self.seen.get((source, str(external_id)))
             if job is None:
@@ -115,7 +129,8 @@ class Workspace:
                 continue
             with session_scope(self.database_url) as s:
                 posting, created = postings.add_posting(
-                    s, job.jd_text, source=job.source, title=job.title, company_name=self.collectors[source].company_name,
+                    s, job.jd_text, source=job.source, title=job.title,
+                    company_name=job.company_name or self.collectors[source].company_name,
                     city="、".join(job.cities), url=job.url, channel=job.channel, external_id=job.external_id,
                     posted_at=job.posted_at, company_key=job.company_key, collection_run_id=self.run_id)
                 entry = {"posting_id": posting.id, "id": job.external_id, "title": job.title, "reason": reason}
@@ -137,10 +152,11 @@ class Workspace:
 
     def stats(self):
         return {"searches": len(self.plan), "seen": len(self.seen), "saved": len(self.saved),
-                "duplicates": len(self.duplicates), "errors": len(self.errors)}
+                "duplicates": len(self.duplicates), "errors": len(self.errors), "jd_changed": len(self.changed)}
 
 
-GENERIC_TERMS = {"ai", "it", "app", "应用", "开发", "工程师", "岗位"}
+# Parts of multi-word keywords too broad to search on their own ("IT 支持" must not match "支持产品").
+GENERIC_TERMS = {"ai", "it", "app", "应用", "开发", "工程师", "岗位", "支持", "服务", "产品"}
 
 
 def role_keywords(profile):
@@ -190,9 +206,14 @@ def matched_keywords(title, keywords):
 
 # ---------------------------------------------------------------- rules mode
 def run_rules(ws):
+    """Every role keyword on every eligible site. The save budget is shared out per site, so the
+    first sites in the list cannot use it all up (with 30 sites, 60 saves used to end at the 9th)."""
     keywords = role_keywords(ws.profile)
-    for source in ws.list_sources():
-        if source["cohort_status"] == eligibility.INELIGIBLE:
+    sources = [s for s in ws.list_sources() if s["cohort_status"] != eligibility.INELIGIBLE]
+    ws.per_source = max(3, -(-ws.max_saves // max(1, len(sources))))
+    for source in sources:
+        if getattr(ws.collectors[source["source"]], "announcements", False):
+            _rules_announcements(ws, source["source"], keywords)
             continue
         for keyword in keywords:
             found = ws.search_jobs(source["source"], keyword)
@@ -200,10 +221,33 @@ def run_rules(ws):
                 continue
             for row in found["results"]:
                 hits = matched_keywords(row["title"], keywords)
-                if (row["in_target_city"] and not row["already_saved"] and hits and not EXCLUDE_TITLE.search(row["title"])
+                # The site's own category catches intern postings whose title does not say so (飞书招聘 lists them as 实习).
+                excluded = EXCLUDE_TITLE.search(row["title"]) or re.search(r"实习|intern", row.get("category") or "", re.I)
+                if (row["in_target_city"] and not row["already_saved"] and hits and not excluded
                         and channel_allowed(row.get("channel", "campus"), ws.profile)):
                     ws.save_jobs(source["source"], [row["id"]], reason=f"规则：标题含岗位关键词 {'、'.join(hits)}")
     return [{"type": "rules", "keywords": keywords}]
+
+
+def _rules_announcements(ws, source, keywords, limit=60):
+    """University career sites: list the recent announcements once and keep those whose text
+    names a target role (their titles are usually just "某公司2027届校园招聘")."""
+    found = ws.search_jobs(source, "", limit=limit)
+    if "error" in found:
+        return
+    collector = ws.collectors[source]
+    for row in found["results"]:
+        if row["already_saved"] or EXCLUDE_TITLE.search(row["title"]):
+            continue
+        job = ws.seen[(source, row["id"])]
+        try:
+            collector.detail(job)
+        except SiteError as exc:
+            ws.errors.append(str(exc))
+            continue
+        hits = matched_keywords(job.jd_text, keywords)
+        if hits and channel_allowed(row.get("channel", "campus"), ws.profile):
+            ws.save_jobs(source, [row["id"]], reason=f"规则：公告正文含岗位关键词 {'、'.join(hits[:5])}")
 
 
 # ---------------------------------------------------------------- agent mode
