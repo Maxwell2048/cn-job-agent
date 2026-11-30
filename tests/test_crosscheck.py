@@ -115,3 +115,17 @@ def test_cross_check_can_be_switched_off(world):
     kit = FakeToolkit(world["url"], llm, world["embedder"], world["outputs"], cross_check=False)
     outcome = runner.start(kit, InMemorySaver(), pid)
     assert outcome.status == "done" and "cross_check" not in llm.tasks
+
+
+def test_city_settled_by_the_rules_is_not_re_judged():
+    jd = "岗位要求：Python 开发\n工作地点：北京、上海、杭州\n"
+    city = {"kind": "city", "quote": "工作地点：北京、上海、杭州", "reason": "不在目标城市"}
+    posting = {"jd_text": jd, "title": "AI 应用工程师", "company_name": "极光科技", "city": "北京、上海、杭州"}
+    profile = {**PROFILE, "cities": ["苏州", "杭州"]}
+    result = crosscheck.review(FakeLLM(blockers=[city]), posting, profile, TODAY, votes=3)
+    assert result["flags"] == [] and result["settled_by_rules"] == ["city"]
+    # A city outside the targets is still the reviewer's to report.
+    elsewhere = {**posting, "city": "北京、上海", "jd_text": jd.replace("、杭州", "")}
+    city_out = {**city, "quote": "工作地点：北京、上海"}
+    [flag] = crosscheck.review(FakeLLM(blockers=[city_out]), elsewhere, profile, TODAY, votes=1)["flags"]
+    assert flag["code"] == "crosscheck_city" and flag["severity"] == "soft"

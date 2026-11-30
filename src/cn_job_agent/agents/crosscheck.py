@@ -16,6 +16,10 @@ Accuracy comes from three program-side rules, not from trusting the reviewer:
    verified quote; fewer votes make it an info note.
 3. The reviewer never rejects a posting. A confirmed condition turns the
    decision into review, so the user decides with the quote in front of them.
+4. Conditions the rules settle exactly are not re-judged: when the rules found the
+   work city among the target cities (or the job is remote), the reviewer's city
+   items are dropped and counted. Small models misread city lists such as
+   "北京、上海、杭州" against a target list that contains 杭州.
 """
 import re
 import unicodedata
@@ -83,7 +87,13 @@ def candidate_brief(profile, today):
     }
 
 
-def one_vote(llm, posting, profile, variant, today, timeout=None):
+def settled_kinds(posting, profile):
+    """Kinds the rules have already decided in the candidate's favour."""
+    city = screening.city_flags(posting, profile)
+    return {"city"} if city and all(f["severity"] == screening.INFO for f in city) else set()
+
+
+def one_vote(llm, posting, profile, variant, today, timeout=None, skip=()):
     """One reviewer pass -> (verified blockers, dropped count). Items whose quote is not in the JD
     are dropped and counted, not sent back for correction: a small model that keeps misquoting
     would otherwise lose the whole vote."""
@@ -92,6 +102,8 @@ def one_vote(llm, posting, profile, variant, today, timeout=None):
     data = llm.generate_json("cross_check", BASE_PROMPT + "\n" + variant, payload, SCHEMA, timeout)
     kept, dropped = [], 0
     for item in data.get("blockers") or []:
+        if item.get("kind") in skip:
+            continue
         if item.get("kind") in KINDS and quote_in(item.get("quote", ""), posting["jd_text"]):
             kept.append({"kind": item["kind"], "quote": item["quote"].strip(), "reason": item.get("reason", "")})
         else:
@@ -119,9 +131,10 @@ def review(llm, posting, profile, today, votes=1, timeout=None):
     flags to add to screening, per-vote results, dropped quotes and errors."""
     votes = max(1, int(votes))
     results, dropped, errors = [], 0, []
+    skip = settled_kinds(posting, profile)
     for i in range(votes):
         try:
-            kept, lost = one_vote(llm, posting, profile, VARIANTS[i % len(VARIANTS)], today, timeout)
+            kept, lost = one_vote(llm, posting, profile, VARIANTS[i % len(VARIANTS)], today, timeout, skip)
         except Exception as exc:      # a failed vote is recorded, not silently counted as "no blockers"
             errors.append(f"第 {i + 1} 次复核失败：{type(exc).__name__}: {exc}")
             continue
@@ -143,6 +156,7 @@ def review(llm, posting, profile, today, votes=1, timeout=None):
         flags.append(screening.flag("crosscheck_failed", screening.SOFT,
                                     "复核模型调用失败，岗位没有经过第二次核对", ""))
     return {"votes": len(results), "requested": votes, "dropped_quotes": dropped, "errors": errors,
+            "settled_by_rules": sorted(skip),
             "flags": flags, "results": results, "prompt_version": PROMPT_VERSION}
 
 
