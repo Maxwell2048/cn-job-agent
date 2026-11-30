@@ -51,12 +51,12 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
         raise ValueError("mode 必须是 auto、agent 或 rules")
     url = database_url or settings.database_url
     run_id = run_id or new_collection_id()
+    profile = load_profile(url)
     http = None
     if collectors is None:
         http = Http()
-        collectors = build_collectors(http)
+        collectors = build_collectors(http, profile.get("cities") or ())
     max_searches = max_searches or SEARCHES_PER_SOURCE * len(collectors)
-    profile = load_profile(url)
     with session_scope(url) as s:
         s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats={}, trace=[]))
     ws = planner.Workspace(url, collectors, profile, run_id, max_saves=max_saves, max_searches=max_searches,

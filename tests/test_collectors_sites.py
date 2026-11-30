@@ -63,12 +63,12 @@ def test_transient_errors_are_retried_once_and_refusals_are_not():
 
 def test_registry_builds_every_site_with_unique_keys():
     collectors = build_collectors(Http())
-    # Tencent, 14 zhiye tenants, own-domain zhiye, Feishu, the self-hosted sites, Workday and one university.
-    assert len(collectors) == 1 + 14 + len(ZHIYE_OWN_DOMAIN) + len(FEISHU_SITES) + len(SITE_COLLECTORS) + 1 + 1
+    # Tencent, 14 zhiye tenants, own-domain zhiye, Feishu, the self-hosted sites, Workday, one university and 国聘.
+    assert len(collectors) == 1 + 14 + len(ZHIYE_OWN_DOMAIN) + len(FEISHU_SITES) + len(SITE_COLLECTORS) + 1 + 1 + 1
     for c in collectors.values():
-        # University career sites list many employers, so they have no company key of their own.
+        # University career sites and 国聘 list many employers, so they have no company key of their own.
         assert c.key and c.company_name and hasattr(c, "search") and hasattr(c, "detail")
-        assert c.company_key or getattr(c, "announcements", False)
+        assert c.company_key or getattr(c, "announcements", False) or getattr(c, "aggregator", False)
 
 
 # ---------------------------------------------------------------- Feishu

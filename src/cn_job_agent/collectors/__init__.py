@@ -11,6 +11,7 @@ is searched in.
 """
 from .base import Http, ListedJob, SiteError
 from .feishu import FeishuCollector
+from .iguopin import IguopinCollector
 from .sites import (AlibabaCollector, AmazonCollector, BaiduCollector, JDCollector, KuaishouCollector,
                     MeituanCollector, OppoCollector, PddCollector, WorkdayCollector, XiaohongshuCollector)
 from .tencent import TencentCollector
@@ -55,7 +56,8 @@ SITE_COLLECTORS = [AlibabaCollector, MeituanCollector, JDCollector, KuaishouColl
                    BaiduCollector, PddCollector, OppoCollector, AmazonCollector]
 
 
-def build_collectors(http):
+def build_collectors(http, cities=()):
+    """`cities` are the profile's target cities; sites that list many employers nationwide (国聘) search only there."""
     collectors = [TencentCollector(http)]
     collectors += [ZhiyeCollector(http, host, key, name, channels) for host, key, name, channels in ZHIYE_SITES]
     collectors += [ZhiyeCollector(http, host, key, name, channels, base_url=base, portal_id=portal)
@@ -63,10 +65,11 @@ def build_collectors(http):
     collectors += [FeishuCollector(http, base, key, company, name) for base, key, company, name in FEISHU_SITES]
     collectors += [cls(http) for cls in SITE_COLLECTORS]
     collectors.append(HustCollector(http))
+    collectors.append(IguopinCollector(http, cities))
     collectors.append(WorkdayCollector(http, "nvidia.wd5.myworkdayjobs.com", "nvidia", "NVIDIAExternalCareerSite",
                                        "workday:nvidia", "nvidia", "英伟达"))
     return {c.key: c for c in collectors}
 
 
 __all__ = ["Http", "ListedJob", "SiteError", "build_collectors", "TencentCollector", "ZhiyeCollector", "FeishuCollector",
-           "WorkdayCollector", "HustCollector", "ZHIYE_SITES", "ZHIYE_OWN_DOMAIN", "FEISHU_SITES", "SITE_COLLECTORS"]
+           "WorkdayCollector", "HustCollector", "IguopinCollector", "ZHIYE_SITES", "ZHIYE_OWN_DOMAIN", "FEISHU_SITES", "SITE_COLLECTORS"]
