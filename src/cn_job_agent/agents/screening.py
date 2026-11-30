@@ -97,6 +97,11 @@ def min_years(clause):
     return None
 
 
+# Years of shortfall that still pass. The user's rule (2026-11-30): postings asking for 1-2 years are
+# worth applying to with no full-time experience; more than that is a reject, with the reason spelled out.
+EXPERIENCE_SLACK = 2
+
+
 def experience_flag(years, own, quote, source="规则"):
     preferred = bool(PREFERRED.search(quote))
     gap = years - own
@@ -104,10 +109,18 @@ def experience_flag(years, own, quote, source="规则"):
         return flag("experience", INFO, f"要求 {years} 年经验，你有 {own} 年，满足", quote)
     if preferred:
         return flag("experience", INFO, f"{years} 年经验写的是优先条件（{source}）", quote)
-    if gap >= 3:
-        return flag("experience", HARD, f"硬性要求 {years} 年以上经验，你可计入的全职经验是 {own} 年（{source}）", quote)
-    return flag("experience", SOFT, f"要求 {years} 年经验，你可计入的全职经验是 {own} 年；"
-                                    f"中小公司常放宽，值得人工看一眼（{source}）", quote)
+    if gap <= EXPERIENCE_SLACK:
+        return flag("experience", INFO, f"要求 {years} 年经验，你可计入的全职经验是 {own} 年，差 {gap} 年；"
+                                        f"在可放宽的 {EXPERIENCE_SLACK} 年以内，照常匹配（{source}）", quote)
+    return flag("experience", HARD, f"经验不足：岗位硬性要求 {years} 年以上经验，你可计入的全职经验是 {own} 年，"
+                                    f"差 {gap} 年，超过可放宽的 {EXPERIENCE_SLACK} 年（{source}）", quote)
+
+
+def within_experience_slack(quote, profile):
+    """True when an experience clause asks for no more than the slack allows, or names no number of years
+    ("具有互联网企业 AI 应用相关工作经验"): the reviewer model's experience items are judged by the same rule."""
+    years = min_years(quote or "")
+    return years is None or years - int(profile.get("experience_years") or 0) <= EXPERIENCE_SLACK
 
 
 def age_at(birth, today):
@@ -242,6 +255,7 @@ def extraction_flags(requirements, profile, rules):
                 found = flag("experience", INFO, f"{years} 年经验是优先条件（模型提取）", quote)
             elif found["severity"] == HARD:
                 found["severity"] = SOFT   # the model alone never rejects a posting
+                found["message"] += "；只有模型提取到，没有自动筛掉"
             out.append(found)
     return out
 

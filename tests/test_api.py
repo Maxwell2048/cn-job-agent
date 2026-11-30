@@ -74,12 +74,12 @@ def test_run_in_background_with_live_events(client):
 
 
 def test_review_pauses_and_resumes_over_the_api(client):
-    pid = add(client, "后端 API\n- 1-3年工作经验\n- Python 开发\n", city="深圳", channel="social")
+    pid = add(client, "后端 API\n- 要求日语N1\n- Python 开发\n", city="深圳", channel="social")
     run_id = client.post(f"/api/postings/{pid}/runs", json={}).json()["run_id"]
     client.manager.wait(run_id)
     run = client.get(f"/api/runs/{run_id}").json()
     assert run["status"] == "interrupted" and run["decision"] == "review"
-    assert any(f["code"] == "experience" for f in run["screening"]["flags"])
+    assert any(f["code"] == "language" for f in run["screening"]["flags"])
     assert "__interrupt__" in [e["node"] for e in events(client, f"/api/runs/{run_id}/events")]
 
     assert client.post(f"/api/runs/{run_id}/resume", json={"approve": True}).status_code == 202

@@ -67,13 +67,13 @@ def test_force_matches_a_rejected_posting(world):
 
 def test_review_pauses_and_resumes_from_postgres(world):
     """Interrupt in one process, resume in another: both only share the database."""
-    pid = add(world, "全栈开发\n- 1-3年工作经验\n- Python 开发\n", city="深圳", channel="social")
+    pid = add(world, "全栈开发\n- 要求日语N1\n- Python 开发\n", city="深圳", channel="social")
     url = world["url"].replace("postgresql+psycopg://", "postgresql://", 1)
     with PostgresSaver.from_conn_string(url) as saver:
         saver.setup()
         paused = runner.start(toolkit(world), saver, pid)
     assert paused.status == "interrupted"
-    assert paused.interrupt["flags"][0]["code"] == "experience"
+    assert paused.interrupt["flags"][0]["code"] == "language"
     with session_scope(world["url"]) as s:
         assert s.get(AgentRun, paused.run_id).status == "interrupted"
         assert s.get(JobPosting, pid).status == "review"
@@ -88,7 +88,7 @@ def test_review_pauses_and_resumes_from_postgres(world):
 
 
 def test_declined_review_ends_the_run(world):
-    pid = add(world, "数据分析\n- 1-3年工作经验\n", city="深圳", channel="social")
+    pid = add(world, "数据分析\n- 要求日语N1\n", city="深圳", channel="social")
     saver = InMemorySaver()
     paused = runner.start(toolkit(world), saver, pid)
     declined = runner.resume(toolkit(world), saver, paused.run_id, approve=False)
@@ -96,7 +96,7 @@ def test_declined_review_ends_the_run(world):
 
 
 def test_auto_approve_skips_the_pause(world):
-    pid = add(world, "运维\n- 1-3年工作经验\n", city="深圳", channel="social")
+    pid = add(world, "运维\n- 要求日语N1\n", city="深圳", channel="social")
     assert runner.start(toolkit(world), InMemorySaver(), pid, auto_approve=True).status == "done"
 
 

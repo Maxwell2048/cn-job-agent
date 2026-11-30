@@ -117,6 +117,18 @@ def test_cross_check_can_be_switched_off(world):
     assert outcome.status == "done" and "cross_check" not in llm.tasks
 
 
+@pytest.mark.parametrize("line, severity", [
+    ("具有互联网企业的AI应用相关工作经验", "info"),     # no number of years
+    ("2年以上后端开发经验", "info"),                   # within the 2-year slack
+    ("3年以上后端开发经验", "soft"),
+])
+def test_reviewer_experience_items_follow_the_slack(line, severity):
+    jd = f"岗位要求：\n- {line}\n"
+    item = {"kind": "experience_years", "quote": line, "reason": "候选人没有全职经验"}
+    [flag] = crosscheck.review(FakeLLM(blockers=[item]), {**POSTING, "jd_text": jd}, PROFILE, TODAY)["flags"]
+    assert flag["code"] == "crosscheck_experience_years" and flag["severity"] == severity
+
+
 def test_city_settled_by_the_rules_is_not_re_judged():
     jd = "岗位要求：Python 开发\n工作地点：北京、上海、杭州\n"
     city = {"kind": "city", "quote": "工作地点：北京、上海、杭州", "reason": "不在目标城市"}

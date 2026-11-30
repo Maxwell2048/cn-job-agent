@@ -40,7 +40,12 @@ def test_min_years(clause, years):
 def test_experience_severity_scales_with_the_gap():
     assert "experience" in codes(flags_for("要求：5年以上Java开发经验。"), HARD)
     assert "experience" in codes(flags_for("任职要求：5年左右JAVA 开发经验。"), HARD)
-    assert "experience" in codes(flags_for("要求：1-3年工作经验。"), SOFT)
+    assert "experience" in codes(flags_for("要求：1-3年工作经验。"), INFO)
+    assert "experience" in codes(flags_for("2年以上嵌入式软件开发经验。"), INFO)
+    assert decide(flags_for("2年以上嵌入式软件开发经验。")) == "pass"
+    [hard] = [f for f in flags_for("3年以上后端开发经验。") if f["code"] == "experience"]
+    assert hard["severity"] == HARD and hard["message"].startswith("经验不足")
+    assert "差 3 年" in hard["message"] and "超过可放宽的 2 年" in hard["message"]
     assert "experience" in codes(flags_for("3年以上大模型应用经验者优先。"), INFO)
     assert "entry_level" in codes(flags_for("经验不限，接受应届生。"), INFO)
 

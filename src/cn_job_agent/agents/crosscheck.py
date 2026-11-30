@@ -20,6 +20,9 @@ Accuracy comes from three program-side rules, not from trusting the reviewer:
    work city among the target cities (or the job is remote), the reviewer's city
    items are dropped and counted. Small models misread city lists such as
    "北京、上海、杭州" against a target list that contains 杭州.
+5. Experience items follow the same slack as the rules: a quote that names no
+   number of years, or at most `screening.EXPERIENCE_SLACK` years more than the
+   candidate has, is only an info note.
 """
 import re
 import unicodedata
@@ -144,6 +147,12 @@ def review(llm, posting, profile, today, votes=1, timeout=None):
     if results:
         confirmed, split, counts = combine(results, len(results))
         for kind, item in confirmed.items():
+            if kind == "experience_years" and screening.within_experience_slack(item["quote"], profile):
+                flags.append(screening.flag("crosscheck_experience_years", screening.INFO,
+                                            f"复核模型提到工作经验要求（{counts[kind]}/{len(results)} 次）：{item['reason']}；"
+                                            f"没写年限或在可放宽的 {screening.EXPERIENCE_SLACK} 年以内，照常匹配",
+                                            item["quote"]))
+                continue
             flags.append(screening.flag(f"crosscheck_{kind}", screening.SOFT,
                                         f"复核模型：{KIND_LABELS[kind]}可能不满足（{counts[kind]}/{len(results)} 次一致）："
                                         f"{item['reason']}", item["quote"]))
