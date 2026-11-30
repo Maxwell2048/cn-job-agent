@@ -16,7 +16,7 @@ requirement_matches  one row per extracted requirement of a run, with the
 from datetime import date, datetime, timezone
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 EMBEDDING_DIM = 384  # intfloat/multilingual-e5-small
@@ -150,6 +150,25 @@ class JobPosting(Base):
     # Collected postings: when the site last listed it, and when its JD text last changed there.
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     jd_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Filled by `cn-agent enrich`: what the JD says, so the whole pool can be compared
+    # without running the graph on every posting. Salary is 千元/月; months keeps 14薪 comparable.
+    title_norm: Mapped[str] = mapped_column(Text, default="")
+    salary_raw: Mapped[str] = mapped_column(String(200), default="")
+    salary_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    salary_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    salary_months: Mapped[int] = mapped_column(Integer, default=12)
+    exp_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exp_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    degree_label: Mapped[str] = mapped_column(String(20), default="")
+    degree_rank: Mapped[int] = mapped_column(Integer, default=0)      # 0 不限, 3 本科, 4 硕士, 5 博士
+    skills: Mapped[list] = mapped_column(JSON, default=list)
+    fingerprint: Mapped[str] = mapped_column(String(32), default="", index=True)
+    dup_of: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Filled by `cn-agent rank`: rules only, no model. tier is 稳 / 冲 / 边缘 / 不建议.
+    fit_score: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    tier: Mapped[str] = mapped_column(String(16), default="")
+    gap_hints: Mapped[list] = mapped_column(JSON, default=list)
+    enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     company: Mapped[Company | None] = relationship()
     runs: Mapped[list["AgentRun"]] = relationship(back_populates="posting", cascade="all, delete-orphan",
