@@ -78,3 +78,12 @@ company, cities and channel, a small coverage bar with the required-condition co
 with its colour. A paused or screened-out posting shows why in one line under its title (the API's
 `latest_run.note`, the run's most severe screening flag). The status filters show how many postings
 each holds; the list loads once and filters in the browser.
+
+## Runs, collections, campus programmes
+
+The same row pattern as the postings list. Runs and collections: start time and duration in mono on
+the left, then the posting (or the collection mode and its search counts) with the reason a run
+stopped, the score (or the number of new postings), and the state. Only a run that is really running
+pulses. Campus programmes are grouped by sector and read left to right: whether you can apply
+(green can apply, amber check first, red the window excludes you), the company and programme, the
+graduation window with the reason, then cities, status, deadline and the source link.

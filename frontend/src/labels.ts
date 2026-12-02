@@ -59,5 +59,7 @@ export function formatTime(value: string | null | undefined) {
 export function duration(start: string | null | undefined, end: string | null | undefined) {
   if (!start || !end) return "";
   const seconds = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000);
+  if (seconds >= 86400) return `${Math.floor(seconds / 86400)} 天 ${Math.floor((seconds % 86400) / 3600)} 小时`;
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} 小时 ${Math.floor((seconds % 3600) / 60)} 分`;
   return seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
 }
