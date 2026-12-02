@@ -1,0 +1,47 @@
+# UI rules
+
+Rules the web UI follows, so later pages stay consistent. Started 2026-12-02 with the posting
+detail page; the other pages only have the new colours and fonts so far.
+
+## Colour has one meaning each
+
+| Colour | Means | Never used for |
+|---|---|---|
+| Green `--good` | evidence directly supports the requirement; a step finished | decoration, links |
+| Amber `--warn` | partly supported; waiting for a person to decide | headings, brand |
+| Red `--bad` | no evidence; screened out; failed | emphasis |
+| Ink (`--text`, `--muted`, `--faint`) | everything else: text, links, active nav, primary button | |
+
+There is no brand blue. Links are ink with a faint underline. Secondary text is the main ink at
+lower opacity, not a separate grey.
+
+## Type
+
+- IBM Plex Sans for Latin letters and digits, then the system Chinese font. Bundled from
+  `@fontsource` (latin subset), never loaded from a CDN.
+- IBM Plex Mono for machine information only: file references, counts in the chart, run ids.
+- Internal ids (R007, E001) are not shown. `fit.tsx` replaces candidate ids in model reasons with
+  the source they point at ("个人基本信息 · 学历").
+
+## Motion
+
+Tokens in `styles.css`: `--dur-fast` 140ms (feedback), `--dur-base` 260ms (opening and closing),
+`--dur-arrive` 620ms (things arriving), one curve `--ease-out`.
+
+Something moves only when it says something:
+
+- coverage bars grow once to their real share when the page loads;
+- requirement rows arrive in reading order;
+- a requirement's evidence unfolds when the user opens it;
+- only a run that is really running pulses.
+
+Every animation animates *from* a start state; the base style is the final frame. With
+`prefers-reduced-motion` the animations are removed and the page is complete.
+
+## Information order on a posting
+
+1. Conclusion: score, one sentence of counts, strengths, gaps, the one question to confirm.
+2. Coverage chart by requirement area.
+3. Requirements grouped: missing evidence, partly met, met. Required before preferred inside a group.
+4. Per requirement, on request: judgement, evidence grouped by source, what is missing, questions,
+   the JD sentence.

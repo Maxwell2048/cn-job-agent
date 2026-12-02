@@ -32,7 +32,7 @@ export default function App() {
       <nav className="sidebar" aria-label="主导航">
         <div className="brand">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-          <div>国内求职 Agent<small>LangGraph · RAG · pgvector</small></div>
+          <div>国内求职 Agent</div>
         </div>
         {NAV.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end}

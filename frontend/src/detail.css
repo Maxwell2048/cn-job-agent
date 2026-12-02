@@ -1,0 +1,98 @@
+/* Posting detail: conclusion first, then the requirements grouped by how well the evidence covers them.
+   Motion only explains state: bars grow to their real share once, rows arrive in reading order, the
+   evidence of a requirement unfolds when asked for. Base styles are the final frame, so with reduced
+   motion the page is complete and still. */
+
+.conclusion { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 28px;
+              padding: 22px 0 24px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.conclusion-score { display: flex; flex-direction: column; gap: 2px; }
+.conclusion-score .number { font-size: 52px; line-height: 1; font-weight: 400; letter-spacing: -0.02em;
+                            font-variant-numeric: tabular-nums; }
+.conclusion-score .word { font-size: 15px; }
+.conclusion-score .hint { color: var(--faint); font-size: 12px; margin-top: 6px; }
+.conclusion-text { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.conclusion-text .lead { font-size: 16px; line-height: 1.65; margin: 0; }
+.conclusion-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.conclusion-points li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
+.conclusion-points .k { color: var(--muted); }
+.conclusion-ask { border-left: 2px solid var(--warn); padding: 2px 0 2px 12px; color: var(--text); }
+.conclusion-ask strong { color: var(--warn); font-weight: 500; margin-right: 6px; }
+@media (max-width: 720px) { .conclusion { grid-template-columns: 1fr; gap: 16px; } }
+
+/* ---------------------------------------------------------------- coverage chart */
+.fit-chart { display: grid; gap: 10px; padding: 20px 0 8px; }
+.fit-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) max-content; gap: 14px; align-items: center; }
+.fit-row .name { color: var(--muted); }
+.fit-row.total .name { color: var(--text); font-weight: 500; }
+.fit-bar { display: flex; height: 8px; gap: 2px; }
+.fit-row.total .fit-bar { height: 12px; }
+.fit-bar span { display: block; height: 100%; border-radius: 2px; transform-origin: left center;
+                animation: grow var(--dur-arrive) var(--ease-out) both;
+                animation-delay: calc(var(--i, 0) * 70ms); }
+.fit-bar .good { background: var(--good); }
+.fit-bar .warn { background: var(--warn); }
+.fit-bar .bad { background: var(--bad); }
+.fit-bar .none { background: var(--surface-2); flex: 1; }
+.fit-row .counts { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; text-align: right; }
+.fit-legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; padding-top: 4px; }
+.fit-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* ---------------------------------------------------------------- grouped requirements */
+.req-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+               margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.req-group { margin-top: 22px; }
+.req-group > h3 { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 500;
+                  padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.req-group > h3 .count { font-family: var(--mono); font-size: 12px; color: var(--muted); font-weight: 400; }
+.req-group > h3 .what { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.good { background: var(--good); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--bad); }
+.dot.none { background: var(--faint); }
+
+.req-row { border-bottom: 1px solid var(--border); animation: arrive var(--dur-arrive) var(--ease-out) both;
+           animation-delay: calc(var(--i, 0) * 40ms); }
+.req-head { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid;
+            grid-template-columns: 8px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 11px 2px; }
+.req-head:hover .req-title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.req-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.req-head .dot { transform: translateY(-1px); }
+.req-title { font-weight: 500; }
+.req-line { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.req-meta { display: flex; gap: 10px; align-items: baseline; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.req-meta .must { color: var(--text); }
+.req-meta .chev { display: inline-block; transition: transform var(--dur-base) var(--ease-out); }
+.req-row.open .req-meta .chev { transform: rotate(90deg); }
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+
+.req-detail { padding: 2px 2px 18px 22px; display: grid; gap: 14px;
+              animation: unfold var(--dur-base) var(--ease-out) both; }
+@keyframes unfold { from { clip-path: inset(0 0 100% 0); opacity: 0.4; } to { clip-path: inset(0); opacity: 1; } }
+.layer { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+.layer > .k { color: var(--muted); font-size: 12.5px; padding-top: 1px; }
+.layer p { margin: 0; }
+.layer ul { margin: 0; padding-left: 18px; }
+.source-block + .source-block { margin-top: 10px; }
+.source-name { font-size: 12.5px; color: var(--muted); }
+.source-name .file { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-left: 8px; }
+.source-quotes { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--good-soft); }
+.source-block.partial .source-quotes { border-left-color: var(--warn-soft); }
+.source-quotes li { padding: 2px 0; }
+.layer.gap > div { color: var(--warn); }
+.layer.ask > div { color: var(--text); }
+.from-jd { color: var(--muted); font-size: 12.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fit-bar span, .req-row, .req-detail { animation: none; }
+  .req-meta .chev { transition: none; }
+}
+@media (max-width: 720px) {
+  .fit-row { grid-template-columns: 60px minmax(0, 1fr); }
+  .fit-row .counts { grid-column: 2; text-align: left; }
+  .layer { grid-template-columns: 1fr; gap: 2px; }
+  .req-detail { padding-left: 2px; }
+  .req-group > h3 { flex-wrap: wrap; }
+  .req-group > h3 .what { flex-basis: 100%; }
+}

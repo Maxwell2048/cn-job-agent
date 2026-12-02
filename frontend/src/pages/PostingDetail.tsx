@@ -1,14 +1,12 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type Match, type PostingDetail as Detail, type RunDetail } from "../api";
+import { api, type PostingDetail as Detail, type RunDetail } from "../api";
 import { useData } from "../hooks";
 import Materials from "./Materials";
 import Interview from "./Interview";
-import { Badge, Card, Empty, ErrorBox, Loading, Modal, Quote, Score, Tabs } from "../components";
-import {
-  CATEGORY, CHANNEL, COHORT, DECISION, IMPORTANCE, RUN_STATUS, SEVERITY, SOURCE, VERDICT,
-  formatTime, label,
-} from "../labels";
+import { Conclusion, FitChart, GroupedRequirements } from "./fit";
+import { Badge, Card, Empty, ErrorBox, Loading, Modal, Score, Tabs } from "../components";
+import { CHANNEL, COHORT, DECISION, RUN_STATUS, SEVERITY, SOURCE, formatTime, label } from "../labels";
 
 type Tab = "matches" | "materials" | "interview" | "screening" | "company" | "jd" | "runs";
 
@@ -37,11 +35,15 @@ export default function PostingDetail() {
       </div>
       <ErrorBox error={posting.error} />
 
-      {run && <Summary run={run} />}
+      {run && <RunLine run={run} />}
+      {run && run.matches.length > 0 && <div>
+        <Conclusion run={run} />
+        <FitChart matches={run.matches} />
+      </div>}
 
       <Card>
         <Tabs<Tab> active={tab} onChange={setTab} tabs={[
-          { key: "matches", label: `逐条要求${run?.matches.length ? `（${run.matches.length}）` : ""}` },
+          { key: "matches", label: `逐条依据${run?.matches.length ? `（${run.matches.length}）` : ""}` },
           { key: "materials", label: "申请材料" },
           { key: "interview", label: "面试准备" },
           { key: "screening", label: "筛选结果" },
@@ -49,7 +51,7 @@ export default function PostingDetail() {
           { key: "jd", label: "JD 原文" },
           { key: "runs", label: `运行记录（${p.runs.length}）` },
         ]} />
-        {tab === "matches" && (run?.matches.length ? <Requirements matches={run.matches} />
+        {tab === "matches" && (run?.matches.length ? <GroupedRequirements matches={run.matches} />
           : <Empty>{run ? "这次运行没有做证据匹配（被筛掉、等确认或失败）" : "还没有运行 Agent"}</Empty>)}
         {tab === "materials" && <Materials run={run} />}
         {tab === "interview" && <Interview run={run} />}
@@ -104,88 +106,17 @@ function Actions({ posting, run, onChanged }: { posting: Detail; run: RunDetail 
   );
 }
 
-function Summary({ run }: { run: RunDetail }) {
-  const c = run.counts;
+/** One line about the latest run; the numbers themselves are in the conclusion below. */
+function RunLine({ run }: { run: RunDetail }) {
+  const flags = (run.screening.flags ?? []).filter((f) => f.severity !== "info");
   return (
-    <div className="stats">
-      <div className="stat">
-        <div className="stat-label">最近一次运行</div>
-        <div className="row" style={{ marginTop: 6 }}>
-          <Badge value={run.status}>{label(RUN_STATUS, run.status)}</Badge>
-          {run.decision && <Badge value={run.decision}>筛选：{label(DECISION, run.decision)}</Badge>}
-        </div>
-        <div className="stat-hint"><Link to={`/runs/${run.id}`}>Agent 轨迹</Link> · {formatTime(run.started_at)}</div>
-      </div>
-      <div className="stat">
-        <div className="stat-label">证据覆盖</div>
-        <div style={{ marginTop: 8 }}><Score score={run.score} label={run.label} /></div>
-        <div className="stat-hint">不是录用概率</div>
-      </div>
-      <div className="stat">
-        <div className="stat-value">{run.required_total ? `${run.required_covered}/${run.required_total}` : "—"}</div>
-        <div className="stat-label">必需条件有证据</div>
-      </div>
-      {c && <div className="stat">
-        <div className="row" style={{ gap: 6 }}>
-          <Badge value="direct">直接 {c.direct}</Badge><Badge value="related">相关 {c.related}</Badge>
-          <Badge value="insufficient">不足 {c.insufficient}</Badge>{c.error > 0 && <Badge value="error">失败 {c.error}</Badge>}
-        </div>
-        <div className="stat-label" style={{ marginTop: 6 }}>逐条判断</div>
-      </div>}
+    <div className="row muted small" style={{ gap: 10 }}>
+      <Badge value={run.status}>{label(RUN_STATUS, run.status)}</Badge>
+      {run.decision && <span>筛选：{label(DECISION, run.decision)}</span>}
+      <span>{formatTime(run.started_at)}</span>
+      <Link to={`/runs/${run.id}`}>看这次运行的步骤</Link>
+      {run.status !== "done" && flags.length > 0 && <span style={{ color: "var(--warn)" }}>{flags[0].message}</span>}
     </div>
-  );
-}
-
-const ORDER: Record<string, number> = { required: 0, unspecified: 1, preferred: 2 };
-
-function Requirements({ matches }: { matches: Match[] }) {
-  const [filter, setFilter] = useState("all");
-  const [showDuties, setShowDuties] = useState(false);
-  const rows = useMemo(() => matches
-    .filter((m) => showDuties || m.category !== "responsibility")
-    .filter((m) => filter === "all" || (m.verdict ?? "error") === filter)
-    .sort((a, b) => ORDER[a.importance] - ORDER[b.importance] || a.requirement_id.localeCompare(b.requirement_id)),
-  [matches, filter, showDuties]);
-
-  return (
-    <div>
-      <div className="row spread" style={{ marginBottom: 12 }}>
-        <div className="row">
-          {["all", "direct", "related", "insufficient"].map((v) => (
-            <button key={v} className={filter === v ? "primary" : ""} onClick={() => setFilter(v)}>
-              {v === "all" ? "全部" : label(VERDICT, v)}
-            </button>
-          ))}
-        </div>
-        <label className="row small muted">
-          <input type="checkbox" style={{ width: "auto" }} checked={showDuties} onChange={(e) => setShowDuties(e.target.checked)} />
-          显示岗位职责类要求
-        </label>
-      </div>
-      {rows.length ? rows.map((m) => <Requirement key={m.requirement_id} m={m} />) : <Empty>没有符合筛选的要求</Empty>}
-    </div>
-  );
-}
-
-function Requirement({ m }: { m: Match }) {
-  return (
-    <article className="requirement">
-      <h3>
-        <span className="muted mono small">{m.requirement_id}</span>
-        <Badge value={m.verdict ?? "error"}>{label(VERDICT, m.verdict ?? "error")}</Badge>
-        <Badge tone={m.importance === "required" ? "accent" : "neutral"}>{label(IMPORTANCE, m.importance)}</Badge>
-        <span>{m.text}</span>
-        <span className="muted small">{label(CATEGORY, m.category)}</span>
-      </h3>
-      {m.reason && <p className="reason">{m.reason}</p>}
-      {m.evidence.map((e) => (
-        <Quote key={e.candidate_id + e.quote}
-               source={`${e.project} / ${e.section}（${e.source}:${e.line_start}-${e.line_end}）`}>{e.quote}</Quote>
-      ))}
-      {m.missing_aspects.length > 0 && <p className="missing">未覆盖：{m.missing_aspects.join("；")}</p>}
-      {m.questions_for_user.length > 0 && <p className="reason">可以向你确认：{m.questions_for_user.join("；")}</p>}
-      {m.errors.length > 0 && <p className="reason small">处理提示：{m.errors.join("；")}</p>}
-    </article>
   );
 }
 
