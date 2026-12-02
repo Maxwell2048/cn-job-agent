@@ -45,3 +45,19 @@ Every animation animates *from* a start state; the base style is the final frame
 3. Requirements grouped: missing evidence, partly met, met. Required before preferred inside a group.
 4. Per requirement, on request: judgement, evidence grouped by source, what is missing, questions,
    the JD sentence.
+
+## Overview introduction (2026-12-02)
+
+The overview opens with an introduction instead of stat cards, told with the user's own data:
+
+1. A concrete headline and the mechanism in one paragraph; the main action is the review queue.
+2. A product window replaying the latest strong match: the real steps with their recorded times, six
+   of its real requirements arriving in order, one evidence quote unfolding, then the score and the
+   coverage bar. The replay restarts every 15 s only while it is on screen and the tab is visible;
+   with reduced motion it shows the final frame and never restarts.
+3. Four panels, one real example each: a rule rejection with the JD sentence, a reviewer flag, an
+   evidence quote, the runs waiting at the checkpoint. Company postings are preferred over job-fair
+   announcements as examples.
+4. The working area ("你的进度") with the counts as links, then the command line.
+
+The hero is an ink stage in both themes so the product window reads as the product.

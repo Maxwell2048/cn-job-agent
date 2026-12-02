@@ -9,6 +9,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./styles.css";
 // Page stylesheets after the global one, so they win where they overlap.
 import "./detail.css";
+import "./intro.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

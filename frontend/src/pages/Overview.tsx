@@ -2,9 +2,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { api } from "../api";
 import { useData } from "../hooks";
-import { Badge, Card, Empty, ErrorBox, Loading, Score, Stat } from "../components";
+import { Badge, Card, Empty, ErrorBox, Loading, Score } from "../components";
 import { CATEGORY, RUN_STATUS, VERDICT, formatTime, label } from "../labels";
 import StartCollection from "./StartCollection";
+import Intro from "./Intro";
 
 export default function Overview() {
   const overview = useData(() => api.overview());
@@ -16,11 +17,15 @@ export default function Overview() {
   if (overview.loading && !overview.data) return <Loading />;
   const o = overview.data;
   return (
-    <div className="stack">
-      <div className="page-header">
+    <div className="stack" style={{ gap: 56 }}>
+      <Intro waitingCount={o?.postings.review ?? 0} onCollect={() => setStarting(true)} />
+      {starting && <StartCollection onClose={() => setStarting(false)} />}
+
+      <section>
+      <div className="work-head">
         <div>
-          <h1>概览</h1>
-          <p>搜索规划 Agent 采集岗位 → 筛选 Agent 判断能不能投 → 匹配 Agent 逐条找经历证据</p>
+          <h2>你的进度</h2>
+          <p className="muted" style={{ margin: "4px 0 0" }}>采集到的岗位走到了哪一步，点数字直接去处理</p>
         </div>
         <div className="row">
           <button onClick={() => navigate("/postings?add=1")}>添加 JD</button>
@@ -28,18 +33,17 @@ export default function Overview() {
         </div>
       </div>
       <ErrorBox error={overview.error} />
-      {starting && <StartCollection onClose={() => setStarting(false)} />}
 
       {o && (
-        <div className="stats">
-          <Stat label="待处理" value={o.postings.new ?? 0} hint="还没运行 Agent" />
-          <Stat label="等你确认" value={o.postings.review ?? 0} tone={(o.postings.review ?? 0) > 0 ? "warn" : undefined} />
-          <Stat label="已匹配" value={o.postings.matched ?? 0} tone="good" />
-          <Stat label="已筛掉" value={o.postings.screened_out ?? 0} />
-          <Stat label="企业 / 校招项目" value={`${o.companies} / ${o.programs}`} hint="2027 届窗口" />
+        <div className="status-line">
+          <Link to="/postings?status=review"><span className={`n${(o.postings.review ?? 0) > 0 ? " warn" : ""}`}>{o.postings.review ?? 0}</span><span className="k">等你确认</span></Link>
+          <Link to="/postings?status=matched"><span className="n good">{o.postings.matched ?? 0}</span><span className="k">已匹配</span></Link>
+          <Link to="/postings?status=new"><span className="n">{o.postings.new ?? 0}</span><span className="k">还没运行</span></Link>
+          <Link to="/postings?status=screened_out"><span className="n">{o.postings.screened_out ?? 0}</span><span className="k">已筛掉</span></Link>
+          <Link to="/companies"><span className="n">{o.companies} / {o.programs}</span><span className="k">企业 / 校招项目</span></Link>
         </div>
       )}
-
+      <div className="stack">
       <div className="grid grid-2">
         <Card title="语言模型">
           {model.data?.ok ? (
@@ -69,7 +73,7 @@ export default function Overview() {
       <div className="grid grid-2">
         <Card title="最近的 Agent 运行" actions={<Link to="/runs">全部</Link>}>
           {o?.recent_runs.length ? (
-            <table>
+            <div className="table-wrap"><table>
               <tbody>
                 {o.recent_runs.map((run) => (
                   <tr key={run.id}>
@@ -80,7 +84,7 @@ export default function Overview() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           ) : <Empty>还没有运行</Empty>}
         </Card>
 
@@ -100,7 +104,7 @@ export default function Overview() {
 
       <Card title="最近的采集" actions={<Link to="/collections">全部</Link>}>
         {o?.recent_collections.length ? (
-          <table>
+          <div className="table-wrap"><table>
             <tbody>
               {o.recent_collections.map((c) => (
                 <tr key={c.id}>
@@ -111,9 +115,22 @@ export default function Overview() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         ) : <Empty>还没有采集过</Empty>}
       </Card>
+      </div>
+      </section>
+
+      <section>
+        <h2 className="intro-h2">也可以在命令行里跑</h2>
+        <pre className="cli">{[
+          ["cn-agent collect --mode agent", "搜索规划 Agent 选来源、搜岗位、保存新岗位"],
+          ["cn-agent run --pending --limit 20", "对还没运行的岗位逐个筛选、复核、匹配"],
+          ["cn-agent run --resume <运行 ID> --approve", "批准一个停在检查点的岗位，从断点继续"],
+          ["cn-agent materials <运行 ID>", "按这个岗位的证据写中文简历和打招呼语"],
+          ["cn-agent serve", "打开这个网页"],
+        ].map(([cmd, note]) => <div key={cmd}>{cmd}  <span className="c"># {note}</span></div>)}</pre>
+      </section>
     </div>
   );
 }
