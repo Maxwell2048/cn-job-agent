@@ -60,4 +60,7 @@ The overview opens with an introduction instead of stat cards, told with the use
    announcements as examples.
 4. The working area ("你的进度") with the counts as links, then the command line.
 
-The hero is an ink stage in both themes so the product window reads as the product.
+The introduction sits on the page background and uses the same tokens as the sidebar, so it matches
+in both themes; the product window is set apart by a surface step and a hairline, not by colour.
+The sidebar has a light / dark / follow-system switch (kept in localStorage; without it the page
+follows the system).

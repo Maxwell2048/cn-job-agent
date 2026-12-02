@@ -1,4 +1,5 @@
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { ThemeSwitch } from "./theme";
 import { useEffect } from "react";
 import { STATIC_DEMO, api } from "./api";
 import { useData } from "./hooks";
@@ -42,7 +43,7 @@ export default function App() {
           </NavLink>
         ))}
         <div className="sidebar-footer">
-          只在本机运行 · 数据存在本机 PostgreSQL
+          <ThemeSwitch />
         </div>
       </nav>
       <main className="main">

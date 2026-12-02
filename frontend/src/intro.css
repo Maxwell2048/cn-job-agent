@@ -1,23 +1,24 @@
-/* Overview introduction. The hero is an ink stage in both themes so the product window reads as
-   "the product", separate from the working area below. Every animation starts from a hidden or
+/* Overview introduction. Every animation starts from a hidden or
    pending state and ends on the base style, which is the complete frame; reduced motion and a
    paused replay show that frame. */
 
-.intro { --stage: #111214; --stage-2: #1a1b1e; --stage-3: #232428; --stage-line: #2c2d32;
-         --stage-ink: #ececea; --stage-muted: rgba(236, 236, 234, 0.58); --stage-faint: rgba(236, 236, 234, 0.32);
-         --stage-good: #62bd86; --stage-warn: #e2a648; --stage-bad: #ef7d66;
+/* The stage uses the page's own tokens, so the introduction matches the sidebar and the page in
+   both themes; the product window is set apart by a surface step and a hairline, not by colour. */
+.intro { --stage: var(--bg); --stage-2: var(--surface); --stage-3: var(--surface-2); --stage-line: var(--border);
+         --stage-ink: var(--text); --stage-muted: var(--muted); --stage-faint: var(--faint);
+         --stage-good: var(--good); --stage-warn: var(--warn); --stage-bad: var(--bad);
          display: flex; flex-direction: column; gap: 56px; }
 
-.intro-hero { background: var(--stage); color: var(--stage-ink); border-radius: 14px; padding: 56px 40px 40px;
+.intro-hero { color: var(--stage-ink); padding: 28px 0 0;
               display: flex; flex-direction: column; align-items: center; text-align: center; overflow: hidden; }
 .intro-title { font-size: 40px; line-height: 1.22; font-weight: 400; letter-spacing: -0.02em; margin: 0; }
 .intro-lead { color: var(--stage-muted); font-size: 15.5px; line-height: 1.75; max-width: 640px; margin: 18px 0 0; }
 .intro-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 26px; }
 .intro-actions .button, .intro-actions button { border-radius: 999px; padding: 8px 18px; background: transparent;
                                                 color: var(--stage-ink); border-color: var(--stage-line); text-decoration: none; }
-.intro-actions .button.primary { background: var(--stage-ink); color: var(--stage); border-color: var(--stage-ink); }
+.intro-actions .button.primary { background: var(--stage-ink); color: var(--bg); border-color: var(--stage-ink); }
 .intro-actions .button:hover, .intro-actions button:hover { background: var(--stage-3); }
-.intro-actions .button.primary:hover { background: #ffffff; }
+.intro-actions .button.primary:hover { background: var(--stage-ink); opacity: 0.88; }
 .intro-actions .ghost { border-color: transparent; color: var(--stage-muted); }
 
 .intro[data-motion] .intro-title, .intro[data-motion] .intro-lead, .intro[data-motion] .intro-actions {
@@ -128,9 +129,9 @@
 .status-line .n.warn { color: var(--warn); }
 .status-line .n.good { color: var(--good); }
 .status-line .k { color: var(--muted); font-size: 12.5px; }
-.cli { background: var(--stage, #111214); color: #ececea; border-radius: 12px; padding: 22px 24px; font-family: var(--mono);
+.cli { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; font-family: var(--mono);
        font-size: 13px; line-height: 1.9; overflow-x: auto; margin: 0; }
-.cli .c { color: rgba(236, 236, 234, 0.45); }
+.cli .c { color: var(--faint); }
 
 @media (max-width: 900px) {
   .intro-grid { grid-template-columns: 1fr; }
@@ -139,7 +140,7 @@
                   grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .intro-hero { padding: 36px 16px 20px; border-radius: 10px; }
+  .intro-hero { padding: 12px 0 0; }
   .intro-title { font-size: 27px; }
   .replay-score { grid-template-columns: auto minmax(0, 1fr); }
   .rp-bar, .rp-counts { grid-column: 1 / -1; }
