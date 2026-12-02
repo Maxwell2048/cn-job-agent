@@ -1,68 +1,154 @@
-# 国内求职 Agent
+<h1 align="center">国内求职 Agent</h1>
 
-**从企业官网找岗位，读懂每一条 JD，再到你的经历里逐条找证据。** 它告诉你哪些岗位值得投、哪些硬性条件你不满足、简历该写什么，每个结论都能点开核对原文。
+<p align="center">从企业官网找岗位，判断能不能投，再逐条对照你的经历找证据。</p>
+
+![国内求职 Agent：概览、一次运行的执行路径、岗位的匹配结论](docs/images/hero.png)
+
+<div align="center">
+
+[**在线演示**](https://maxwell2048.github.io/cn-job-agent/) · [快速开始](#快速开始) · [功能](#功能) · [隐私](#隐私) · [常用命令](#常用命令) · [技术细节](#技术细节)
+
+</div>
+
+<div align="center">
 
 [![CI](https://github.com/Maxwell2048/cn-job-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxwell2048/cn-job-agent/actions/workflows/ci.yml)
 [![Demo](https://github.com/Maxwell2048/cn-job-agent/actions/workflows/pages.yml/badge.svg)](https://maxwell2048.github.io/cn-job-agent/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 
-[**在线演示**](https://maxwell2048.github.io/cn-job-agent/) · [快速开始](#快速开始) · [工作原理](#工作原理) · [技术细节](#技术细节)
+</div>
 
-![概览：用一次真实匹配回放系统做了什么](docs/images/overview.png)
+## 介绍
 
-<sub>截图来自公开演示版：候选人是虚构的，岗位来自企业官网的公开招聘信息，结果由真实流水线预先生成。</sub>
+国内求职 Agent 是一个在你自己电脑上运行的求职助手。它从 33 个企业招聘官网[采集岗位](#采集岗位)，用规则和第二个模型[判断你能不能投](#判断能不能投)，再把 JD 的每一条要求[对照你的经历找原文证据](#逐条找证据)。拿不准的[停下来等你决定](#停下来等你决定)；匹配好的岗位可以直接[生成简历、打招呼语和面试准备](#申请材料)。
 
-## 为什么做它
+每个结论都附原文：筛选结论附 JD 原句，每条证据是你经历库里的连续原文，程序逐字校验。模型可以提出疑问，但不能单方面淘汰一个岗位。
 
-应届和初级岗位的求职，时间大多浪费在三件事上：
+在线演示用一位虚构的候选人和企业官网的公开岗位，跑了一遍真实流水线，打开就能看到完整效果。有问题、建议或想加的招聘来源，欢迎提 [issue](https://github.com/Maxwell2048/cn-job-agent/issues)。
 
-- **岗位散在几十个企业官网上**，每个网站都要单独搜，同一个岗位反复看到。
-- **能不能投要读完全文才知道**："2027 届""3 年以上经验""第一学历 985"这类门槛藏在 JD 中间，投完才发现不符合。
-- **简历和 JD 对不上**，用通用 AI 改简历又容易编出自己没做过的事。
+## 快速开始
 
-国内求职 Agent 把这三件事交给一组协作的 Agent：一个去找岗位，一个判断能不能投，一个逐条找证据，一个写申请材料。拿不准的地方停下来问你。
+1. 准备 Python 3.11+、Docker Desktop，以及 RAG 核心 [job-application-assistant](https://github.com/Maxwell2048/job-application-assistant)（经历库和 E5 向量模型）。
+2. 安装依赖并启动数据库：
 
-## 它能为你做什么
+   ```powershell
+   py -3.14 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -e ".[test]"
+   docker compose up -d db
+   ```
 
-### 1. 自动找岗位
+3. 复制 `.env.example` 为 `.env`，改掉数据库密码、选择语言模型；复制 `profile.example.yaml` 为 `profile.local.yaml`，填岗位方向、目标城市和学位证月份。
+4. 初始化并打开网页：
 
-从 33 个企业招聘官网和校招平台采集岗位：腾讯、字节、阿里、美团、快手、小红书、OPPO、蔚来、小鹏，以及讯飞、传音、大华、新华三、迈瑞等。搜索规划 Agent 按你的岗位方向和目标城市自己决定去哪搜、搜什么，重复的岗位不会再存一次。
+   ```powershell
+   .\.venv\Scripts\cn-agent.exe setup        # 建表、导入校招数据、画像、经历入库
+   cd frontend; npm ci; npm run build; cd ..
+   .\.venv\Scripts\cn-agent.exe serve        # http://127.0.0.1:8100
+   ```
 
-![岗位列表：分数、覆盖、状态，停下来的岗位直接写原因](docs/images/postings.png)
+5. 在网页上点 **开始采集**。采集完成后到 **岗位** 页，点一个岗位的 **运行 Agent**；停下来的岗位在 **岗位 › 等你确认** 里，点 **批准，继续匹配** 或 **不投**。
 
-### 2. 先告诉你能不能投
+## 功能
 
-工作年限、学历、院校层次、届别窗口、城市、外语、实习岗这些硬性条件由规则逐句判断，每条结论都附 JD 原句。规则放行的岗位再交给第二个模型复核一遍。经验要求在 2 年以内的照常匹配；超过的直接筛掉，并写明差几年。
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/postings.png" alt="岗位列表"><br><sub><b>岗位</b>：证据分、覆盖、状态，停下来的岗位直接写原因</sub></td>
+    <td width="50%"><img src="docs/images/posting.png" alt="岗位详情"><br><sub><b>岗位详情</b>：一眼结论、覆盖图、按满足程度分组的逐条依据</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/run.png" alt="一次运行"><br><sub><b>一次运行</b>：LangGraph 实际走过的路径和每一步的耗时</sub></td>
+    <td width="50%"><img src="docs/images/overview.png" alt="概览"><br><sub><b>概览</b>：用最近一次匹配回放系统做了什么</sub></td>
+  </tr>
+</table>
 
-### 3. 一眼看清匹配程度
+### 采集岗位
 
-每个岗位先给结论：证据覆盖分、你的优势、要补的地方、需要你确认的一个问题，再用一张覆盖图按学历、技能、经验分类展示。往下是逐条要求，按"缺少证据 → 部分满足 → 已满足"排好，点开就能看到判断理由、经历原文、还缺什么。
+搜索规划 Agent 按你的岗位方向和目标城市，自己决定去哪些网站、搜什么关键词，读完标题再决定保存哪些，每次保存写一句理由。覆盖腾讯、字节、阿里、美团、快手、小红书、OPPO、蔚来、小鹏、讯飞、传音、大华、新华三、迈瑞等 33 个来源。重复的岗位不会再存；JD 改了会重新排队。
 
-![岗位详情：结论、覆盖图、按满足程度分组的逐条依据](docs/images/posting.png)
+### 判断能不能投
 
-### 4. 拿不准的，停下来问你
+工作年限、学历、院校层次、2027 届窗口、城市、外语、实习岗由规则逐句判断，每条结论附 JD 原句。经验要求在 2 年以内照常匹配，超过的直接筛掉并写明差几年。规则放行的岗位再交给第二个模型复核，多次投票，至少一半一致才算数。
 
-需要人判断的岗位（比如你算不算 2027 届）会停在检查点，进度存进数据库。你在网页上点"批准"就从断点继续匹配，点"不投"就结束，不用重跑。
+### 逐条找证据
 
-### 5. 写有依据的申请材料
+JD 被拆成逐条要求，每条在你的经历库里检索、由模型判断"直接支持 / 部分满足 / 缺少证据"，并引用原文。岗位页先给结论和覆盖图，再按"缺少证据 → 部分满足 → 已满足"排好，点开一条就能看到判断、依据、还缺什么。
 
-对匹配好的岗位，生成定制的中文简历（Word / Markdown）、150 字以内的 BOSS 直聘打招呼语，以及面试准备：自我介绍、项目深挖题、技术原理题、缺口题怎么诚实回答。每条内容都引用经历原文，程序逐条核对，不允许编造工具、数字或经历。
+### 停下来等你决定
 
-### 6. 持续搜索
+需要人判断的岗位（比如你算不算 2027 届）停在检查点，进度存进数据库。批准就从断点继续，不投就结束，不用重跑，隔天在另一个进程里批准也可以。
 
-`cn-agent watch` 按间隔循环：采集新岗位 → 筛选匹配 → 写一份简报，列出新的高置信匹配和需要你判断的岗位。岗位 JD 改了会重新排队，推荐过的岗位两周没再出现会标"可能已下线"。
+### 申请材料
 
-## 为什么结果可信
+为匹配好的岗位生成定制中文简历（Word / Markdown）、150 字以内的 BOSS 直聘打招呼语，以及面试准备：自我介绍、项目深挖题、技术原理题、缺口题怎么诚实回答。每条内容都引用经历原文；工具名、数字和"多 Agent""生产环境"这类说法必须在原文里出现，否则删掉重写。
 
-| 原则 | 做法 |
+### 持续搜索
+
+`cn-agent watch` 按间隔循环采集、匹配，写一份简报：新的高置信匹配，和需要你判断的岗位。推荐过的岗位两周没再出现会标"可能已下线"。
+
+## 隐私
+
+**你的经历、求职画像和匹配结果都存在你自己电脑上的 PostgreSQL 里。这个项目不收集、不上传任何数据，没有遥测。**
+
+- **经历库**：只在本机读取和建索引，不复制进这个仓库。
+- **采集**：只访问企业招聘官网公开的岗位接口，不登录、不过验证码，每个网站每秒最多 1 次请求。
+- **语言模型**：选本机模型时数据不出电脑；选云端服务时，JD、画像和检索到的经历片段会发给你选择的服务商，`cn-agent llm check` 会写明发往哪里。不会自动从本机模型换成云端。LangSmith 追踪始终关闭。
+- **申请材料**：姓名、电话、邮箱、教育背景从本机的简历底稿填入，不发给模型。
+- **网页**：只监听 `127.0.0.1`；`.env`（含 API key）和求职画像不进 git。
+
+## 常用命令
+
+| 命令 | 做什么 |
 | --- | --- |
-| 每个结论都有原文 | 筛选结论附 JD 原句；每条证据必须是经历库里某一节的连续原文，程序逐字校验，对不上的丢弃 |
-| 模型不能单方面淘汰岗位 | 硬性条件由规则判断；模型提取或复核发现的问题只会让岗位停下来等你，从不直接筛掉 |
-| 多次复核，少数服从多数 | 复核模型用不同措辞跑多次，至少一半一致才算数；可以用另一个更大的模型做复核 |
-| 不编造经历 | 申请材料里的工具名、数字和"多 Agent""生产环境"这类说法，必须在引用的原文里出现 |
-| 可以量化准确率 | 自带评测：标注岗位合不合适，计算推荐的精确率、召回率和转人工比例；换模型或改提示词后可以对比 |
-| 数据留在本机 | 经历库、向量和结果存在本机 PostgreSQL；可以只用本机模型，数据不出电脑 |
+| `cn-agent serve` | 打开网页界面 |
+| `cn-agent collect` | 采集岗位（模型可用时用 Agent 模式，否则用规则模式） |
+| `cn-agent run --pending --limit 20` | 筛选、复核、匹配还没运行的岗位 |
+| `cn-agent run --resume <运行编号> --approve` | 批准一个停在检查点的岗位，从断点继续 |
+| `cn-agent jd add --clipboard --city 杭州` | 粘贴一条在别处看到的 JD |
+| `cn-agent materials <运行编号>` | 写定制简历和打招呼语 |
+| `cn-agent interview <运行编号>` | 生成面试准备 |
+| `cn-agent watch --interval 6` | 每 6 小时采集、匹配、写简报 |
+| `cn-agent companies --city 武汉` | 看一个城市里 2027 届校招项目能不能投 |
+| `cn-agent llm check --ping` | 当前模型、数据去向，实测 JSON 输出和工具调用 |
+| `cn-agent eval score` | 用你标注的岗位计算推荐精确率和召回率 |
 
-## 工作原理
+在 Windows 上命令是 `.\.venv\Scripts\cn-agent.exe`。
+
+## 选择模型
+
+所有模型都通过 OpenAI 兼容接口调用，在 `.env` 里选，也可以每次运行时用环境变量切换。复核模型可以单独设置（`CN_REVIEW_PROVIDER` / `CN_REVIEW_MODEL`），比如本机模型做提取和匹配、云端模型做复核。
+
+| `CN_LLM_PROVIDER` | 服务 |
+| --- | --- |
+| `local` | 本机模型，数据不出本机 |
+| `deepseek` · `qwen` · `zhipu` · `moonshot` · `doubao` · `siliconflow` | DeepSeek、通义千问、智谱 GLM、Kimi、豆包、硅基流动 |
+| `openai` · `anthropic` · `gemini` · `openai_compatible` | OpenAI、Claude、Gemini 和其他兼容服务 |
+
+## 范围与限制
+
+- BOSS 直聘、猎聘、智联这类需要登录的平台不自动抓取；看到合适的岗位，把 JD 粘贴进来就能匹配。
+- 校招届别窗口整理于 2026-11-21，大多来自高校就业网转载，投递前请以企业官网公告为准。
+- 证据覆盖分只说明经历库里找到了多少证据，不是录用概率。
+- 主要在 Windows 上开发和验证。
+
+## 技术细节
+
+<details>
+<summary><b>技术栈</b></summary>
+
+| 层 | 用了什么 |
+| --- | --- |
+| Agent 编排 | LangGraph：并行分支、`Send` 按要求扇出、`interrupt()` 人工检查点、`PostgresSaver` 检查点 |
+| 工具调用 | LangChain `ChatOpenAI.bind_tools` + LangGraph `ToolNode`（搜索规划 Agent） |
+| 检索 | E5 多语言向量存进 pgvector（HNSW），只重新编码内容变了的片段；`cn-agent parity` 验证和原 RAG 核心结果一致 |
+| 后端 | FastAPI；运行和采集在后台线程池执行，节点更新通过 Server-Sent Events 推给浏览器 |
+| 前端 | React 18 + TypeScript + Vite，没有 UI 组件库；颜色和动效规则见 [docs/ui-style.md](docs/ui-style.md) |
+| 数据 | PostgreSQL 17 + pgvector，Alembic 迁移 |
+| 质量 | 236 个 pytest 测试（含真实 PostgreSQL），GitHub Actions 每次推送运行，并自动重建演示站 |
+
+</details>
+
+<details>
+<summary><b>工作原理</b></summary>
 
 ```mermaid
 flowchart LR
@@ -80,99 +166,17 @@ flowchart LR
     R --> W[材料 Agent / 面试准备]
 ```
 
-每次运行是一个 LangGraph 线程，检查点存在 PostgreSQL：暂停、失败或第二天在另一个进程里批准，都能从断点继续。网页上能看到实际走过的路径和每一步的耗时，运行中实时更新。
-
-![一次运行：执行路径、结果和每一步](docs/images/run.png)
-
-## 快速开始
-
-需要 Python 3.11+、Docker Desktop，以及 RAG 核心 [job-application-assistant](https://github.com/Maxwell2048/job-application-assistant)（经历库和 E5 向量模型）。以下命令在 Windows PowerShell 中运行。
-
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[test]"
-Copy-Item .env.example .env                       # 改掉数据库密码，选择语言模型
-Copy-Item profile.example.yaml profile.local.yaml # 填岗位方向、城市和学位证月份
-docker compose up -d db
-.\.venv\Scripts\cn-agent.exe setup                # 建表 + 导入校招数据 + 画像 + 经历入库
-cd frontend; npm ci; npm run build; cd ..
-.\.venv\Scripts\cn-agent.exe serve                # 打开 http://127.0.0.1:8100
-```
-
-在网页上点"开始采集"，或者用命令行：
-
-```powershell
-.\.venv\Scripts\cn-agent.exe collect                     # 采集岗位
-.\.venv\Scripts\cn-agent.exe run --pending --limit 20    # 筛选、复核、匹配新岗位
-.\.venv\Scripts\cn-agent.exe jd add --clipboard --city 杭州   # 粘贴一条在别处看到的 JD
-.\.venv\Scripts\cn-agent.exe materials <运行编号>         # 写简历和打招呼语
-.\.venv\Scripts\cn-agent.exe watch --interval 6          # 每 6 小时自动跑一轮
-```
-
-## 选择模型
-
-所有模型都通过 OpenAI 兼容接口调用，在 `.env` 里选，也可以每次运行时用环境变量切换：
-
-| `CN_LLM_PROVIDER` | 服务 |
-| --- | --- |
-| `local` | 本机模型，数据不出本机 |
-| `deepseek` · `qwen` · `zhipu` · `moonshot` · `doubao` · `siliconflow` | DeepSeek、通义千问、智谱 GLM、Kimi、豆包、硅基流动 |
-| `openai` · `anthropic` · `gemini` · `openai_compatible` | OpenAI、Claude、Gemini 和其他兼容服务 |
-
-复核模型可以单独设置（`CN_REVIEW_PROVIDER` / `CN_REVIEW_MODEL`）：比如本机模型做提取和匹配，云端模型做复核。`cn-agent llm check --ping` 会写明数据发往哪里，并实测 JSON 输出和工具调用。
-
-## 数据与隐私
-
-- `.env`（含 API key）和求职画像不进 git；经历原文留在 RAG 核心的仓库里，这个仓库不复制。
-- 用云端模型时，JD、画像和检索到的经历片段会发送给你选择的服务商；本机模型不会自动换成云端。LangSmith 追踪始终关闭。
-- 网页服务只监听本机地址。
-
-## 范围与限制
-
-- 只读取企业招聘官网公开的岗位接口：不登录、不过验证码、每个网站每秒最多 1 次请求。BOSS 直聘、猎聘、智联这类需要登录的平台不自动抓取；看到合适的岗位，可以把 JD 粘贴进来匹配。
-- 校招届别窗口整理于 2026-11-21，大多来自高校就业网转载，投递前请以企业官网公告为准。
-- 证据覆盖分只说明经历库里找到了多少证据，不是录用概率。
-- 主要在 Windows 上开发和验证。
-
-## 路线图
-
-已完成：采集与搜索规划 Agent、筛选 / 复核 / 匹配流水线、人工检查点、网页界面（实时执行轨迹、浅色和深色）、简历与打招呼语、面试准备、持续搜索与简报、评测集、CI 和公开演示。
-
-接下来：
-
-- 更多社招来源（企业官网社招栏目、国聘、公共招聘网），以及一次粘贴多条 JD 的批量导入
-- 按"搜索 → 入库 → 高分岗位"的转化率调整来源和关键词
-- 用 enrich / rank 字段（薪资、学历、技能、去重指纹）给岗位排序
-
-## 技术细节
-
-<details>
-<summary><b>技术栈</b></summary>
-
-| 层 | 用了什么 |
-| --- | --- |
-| Agent 编排 | LangGraph：并行分支、`Send` 按要求扇出、`interrupt()` 人工检查点、`PostgresSaver` 检查点 |
-| 工具调用 | LangChain `ChatOpenAI.bind_tools` + LangGraph `ToolNode`（搜索规划 Agent） |
-| 检索 | E5 多语言向量存进 pgvector（HNSW），只重新编码内容变了的片段；`cn-agent parity` 验证和原 RAG 核心结果一致 |
-| 后端 | FastAPI；运行和采集在后台线程池执行，节点更新通过 Server-Sent Events 推给浏览器 |
-| 前端 | React 18 + TypeScript + Vite，没有 UI 组件库；CSS 变量定义颜色和动效，规则见 [docs/ui-style.md](docs/ui-style.md) |
-| 数据 | PostgreSQL 17 + pgvector，Alembic 迁移 |
-| 质量 | 236 个 pytest 测试（含真实 PostgreSQL），GitHub Actions 每次推送运行，并自动重建演示站 |
-
-</details>
-
-<details>
-<summary><b>Agent 图的节点</b></summary>
-
 | 节点 | 做什么 |
 | --- | --- |
-| `rule_screen` | 不用模型，逐句检查工作年限（2 年以内放行）、博士学历、第一学历 985/211、QS 排名、年龄、实习岗、外语、城市，以及已知企业的校招届别窗口 |
+| `rule_screen` | 不用模型，逐句检查工作年限（2 年以内放行）、博士学历、第一学历 985/211、QS 排名、年龄、实习岗、外语、城市和已知企业的届别窗口 |
 | `extract` | 语言模型把 JD 拆成逐条要求，引用必须能在原文里逐字找到 |
 | `decide` | 规则结论和模型提取的经验要求交叉核对：硬性不符筛掉，有疑问的交给你 |
-| `cross_check` | 复核模型列出求职者不满足的硬性条件，引用逐字核对，多次投票；规则已经判定的城市不再重复判断 |
+| `cross_check` | 复核模型列出不满足的硬性条件，引用逐字核对，多次投票；规则已经判定的城市不再重复判断 |
 | `human_review` | `interrupt()` 暂停，`cn-agent run --resume <编号> --approve` 继续 |
-| `match_one` | 每条要求一个分支并行匹配：direct / related / insufficient，逐字引用校验；学历、专业、语言要求固定带上个人资料里的对应章节 |
+| `match_one` | 每条要求一个分支并行匹配，逐字引用校验；学历、专业、语言要求固定带上个人资料里的对应章节 |
 | `summarize` / `finalize` | 按必需 / 优先加权算证据覆盖分，写报告和数据库 |
+
+每次运行是一个 LangGraph 线程：暂停、失败或隔天批准，都从检查点继续，已完成的分支不重跑。
 
 </details>
 
@@ -187,7 +191,7 @@ cd frontend; npm ci; npm run build; cd ..
 | 规则 | 每个届别窗口没排除的网站 × 每个岗位关键词；保留在目标城市、不是实习和中高级岗的结果 |
 | auto | 模型可用且工具调用成功就用 Agent，否则改用规则，原因写进采集记录 |
 
-33 个来源：腾讯；zhiye 平台 15 家（讯飞、传音、中金、国信、宇树、石头、曙光、大华、欣旺达、纳思达、京东方、新华三、迈瑞、中国人寿、vivo）；飞书招聘 5 家（字节、小米、蔚来、小鹏、拓竹）；阿里、美团、京东、快手、小红书、百度、拼多多、OPPO、亚马逊、英伟达；华中科技大学就业信息网；国聘。各站点的调研记录见 [docs/source_survey_2026-11-28.md](docs/source_survey_2026-11-28.md)。
+33 个来源：腾讯；zhiye 平台 15 家（讯飞、传音、中金、国信、宇树、石头、曙光、大华、欣旺达、纳思达、京东方、新华三、迈瑞、中国人寿、vivo）；飞书招聘 5 家（字节、小米、蔚来、小鹏、拓竹）；阿里、美团、京东、快手、小红书、百度、拼多多、OPPO、亚马逊、英伟达；华中科技大学就业信息网；国聘。调研记录见 [docs/source_survey_2026-11-28.md](docs/source_survey_2026-11-28.md)。
 
 </details>
 
@@ -261,6 +265,21 @@ erDiagram
 
 - 演示站用只读模式构建（`VITE_STATIC_DEMO=1`），读取 `demo/snapshot/` 里的 API 快照，不需要服务器。
 - `demo/` 里是一位虚构候选人。`demo/build_demo.py` 在独立的演示数据库里跑一遍真实流水线，`demo/export_snapshot.py` 导出静态 JSON。
+- 截图来自演示站；`docs/images/make_hero.py` 把三张截图合成为开头的大图。
 - CI 在 `pgvector/pgvector:pg17` 上跑 pyflakes 和全部测试，前端做类型检查和生产构建；推送到 main 后自动重新部署演示站。
 
 </details>
+
+## 路线图
+
+- 更多社招来源（企业官网社招栏目、国聘、公共招聘网），以及一次粘贴多条 JD 的批量导入
+- 按"搜索 → 入库 → 高分岗位"的转化率调整来源和关键词
+- 用薪资、学历、技能、去重指纹给岗位排序
+
+## 更新记录
+
+见 [提交记录](https://github.com/Maxwell2048/cn-job-agent/commits/main)。
+
+## 许可
+
+[MIT](LICENSE)
