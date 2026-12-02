@@ -2,7 +2,7 @@
    pending state and ends on the base style, which is the complete frame; reduced motion and a
    paused replay show that frame. */
 
-/* The stage uses the page's own tokens, so the introduction matches the sidebar and the page in
+/* The stage uses the page's own tokens, so the introduction matches the top bar and the page in
    both themes; the product window is set apart by a surface step and a hairline, not by colour. */
 .intro { --stage: var(--bg); --stage-2: var(--surface); --stage-3: var(--surface-2); --stage-line: var(--border);
          --stage-ink: var(--text); --stage-muted: var(--muted); --stage-faint: var(--faint);

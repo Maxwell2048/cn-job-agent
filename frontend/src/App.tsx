@@ -1,4 +1,4 @@
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { ThemeSwitch } from "./theme";
 import { useEffect } from "react";
 import { STATIC_DEMO, api } from "./api";
@@ -24,28 +24,35 @@ const NAV = [
 export default function App() {
   const location = useLocation();
   const overview = useData(() => api.overview(), []);
-  // Refresh the sidebar counters whenever the page changes.
+  // Refresh the waiting count in the top bar whenever the page changes.
   useEffect(() => { void overview.reload(); }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = overview.data?.postings.review ?? 0;
 
   return (
     <div className="layout">
-      <nav className="sidebar" aria-label="主导航">
-        <div className="brand">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-          <div>国内求职 Agent</div>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Link to="/" className="brand">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />国内求职 Agent
+          </Link>
+          <nav className="topnav" aria-label="主导航">
+            {NAV.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end}
+                       className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="topbar-right">
+            {waiting > 0 && (
+              <Link className="waiting-pill" to="/postings?status=review">
+                <span className="dot" aria-hidden="true" />{waiting}<span className="long"> 个等你确认</span>
+              </Link>
+            )}
+            <ThemeSwitch />
+          </div>
         </div>
-        {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end}
-                   className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-            {item.label}
-            {item.to === "/postings" && waiting > 0 && <span className="nav-count">{waiting} 待确认</span>}
-          </NavLink>
-        ))}
-        <div className="sidebar-footer">
-          <ThemeSwitch />
-        </div>
-      </nav>
+      </header>
       <main className="main">
         {STATIC_DEMO && (
           <div className="notice warn" style={{ marginBottom: 16 }}>

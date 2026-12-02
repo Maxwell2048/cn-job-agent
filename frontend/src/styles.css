@@ -100,24 +100,31 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .nowrap { white-space: nowrap; }
 
 /* ------------------------------------------------------------------ layout */
-.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
-.sidebar { background: var(--bg); border-right: 1px solid var(--border); padding: 20px 14px;
-           position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-weight: 650; }
-.brand img { width: 26px; height: 26px; }
-.brand small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
-.nav-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--text); }
-.nav-link:hover { background: var(--surface-2); text-decoration: none; }
-.nav-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.nav-count { margin-left: auto; font-size: 12px; color: var(--muted); }
-.sidebar-footer { margin-top: auto; padding: 10px 4px; font-size: 12px; color: var(--muted); }
+/* One slim bar on top instead of a sidebar: the page gets the full width. */
+.layout { min-height: 100vh; }
+.topbar { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border);
+          background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(10px); }
+.topbar-inner { max-width: 1240px; margin: 0 auto; padding: 10px 32px; display: flex; align-items: center; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--text); text-decoration: none;
+         white-space: nowrap; }
+.brand img { width: 22px; height: 22px; }
+.topnav { display: flex; gap: 2px; min-width: 0; }
+.nav-link { padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; white-space: nowrap;
+            transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.nav-link:hover { color: var(--text); text-decoration: none; }
+.nav-link.active { background: var(--surface-2); color: var(--text); }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.waiting-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--warn);
+                text-decoration: none; white-space: nowrap; }
+.waiting-pill:hover { text-decoration: underline; text-underline-offset: 3px; }
+.waiting-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .theme-switch { display: flex; gap: 2px; background: var(--surface-2); border-radius: 999px; padding: 2px; }
 .theme-switch button { flex: 1; border: 0; background: transparent; color: var(--muted); border-radius: 999px;
-                       padding: 4px 6px; font-size: 12px; justify-content: center;
+                       padding: 3px 9px; font-size: 12px; justify-content: center;
                        transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .theme-switch button.on { background: var(--surface); color: var(--text); }
 .theme-switch button:hover:not(.on) { background: transparent; color: var(--text); }
-.main { padding: 28px 32px 48px; max-width: 1240px; width: 100%; }
+.main { padding: 32px 32px 56px; max-width: 1240px; width: 100%; margin: 0 auto; }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px;
                flex-wrap: wrap; }
 .page-header p { margin: 6px 0 0; color: var(--muted); }
@@ -129,12 +136,11 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .spread { justify-content: space-between; }
 
 @media (max-width: 900px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 10px 12px; gap: 2px;
-             border-right: 0; border-bottom: 1px solid var(--border); }
-  .brand { padding: 0 8px 0 0; width: 100%; }
-  .sidebar-footer { margin-top: 0; width: 100%; padding: 6px 0 0; }
-  .nav-count { display: none; }
+  .topbar-inner { flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; }
+  .topnav { order: 3; width: 100%; overflow-x: auto; margin: 0 -4px; scrollbar-width: none; }
+  .waiting-pill .long { display: none; }
+  .topbar-right { gap: 10px; }
+  .theme-switch button { padding: 3px 6px; }
   .main { padding: 18px 16px 40px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
