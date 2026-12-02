@@ -80,6 +80,8 @@ def test_review_pauses_and_resumes_over_the_api(client):
     run = client.get(f"/api/runs/{run_id}").json()
     assert run["status"] == "interrupted" and run["decision"] == "review"
     assert any(f["code"] == "language" for f in run["screening"]["flags"])
+    [listed] = [p for p in client.get("/api/postings", params={"status": "review"}).json() if p["id"] == pid]
+    assert "外语" in listed["latest_run"]["note"]          # the list says why it stopped
     assert "__interrupt__" in [e["node"] for e in events(client, f"/api/runs/{run_id}/events")]
 
     assert client.post(f"/api/runs/{run_id}/resume", json={"approve": True}).status_code == 202

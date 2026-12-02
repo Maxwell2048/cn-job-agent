@@ -11,6 +11,8 @@ export interface RunBrief {
   id: string;
   status: RunStatus;
   decision: "pass" | "review" | "reject" | "error" | null;
+  /** Why a paused or rejected run stopped (its most severe flag); empty otherwise. */
+  note?: string;
   score: number | null;
   label: string | null;
   required_covered: number | null;
@@ -286,6 +288,7 @@ export const api = {
         (!params.status || p.status === params.status) &&
         (!q || [p.title, p.company, p.city].some((v) => v?.toLowerCase().includes(q)))));
     }
+    query.set("limit", "1000");
     return get<PostingBrief[]>(`/api/postings?${query}`);
   },
   posting: (id: number | string) => get<PostingDetail>(`/api/postings/${id}`),

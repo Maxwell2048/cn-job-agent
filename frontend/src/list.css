@@ -1,0 +1,63 @@
+/* Postings list: one row per posting, the score first, then what it is, how its evidence covers it
+   and where it stands. Rows arrive in reading order once; the base style is the final frame. */
+
+.plist { display: flex; flex-direction: column; gap: 22px; }
+.plist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+.plist-head h1 { font-size: 30px; font-weight: 400; letter-spacing: -0.01em; }
+.plist-head p { margin: 8px 0 0; color: var(--muted); max-width: 720px; line-height: 1.7; }
+
+.plist-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap;
+               padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.plist-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.plist-filters button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; padding: 6px 12px;
+                        gap: 7px; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.plist-filters button:hover:not(.on) { background: transparent; color: var(--text); }
+.plist-filters button.on { background: var(--surface-2); color: var(--text); }
+.plist-filters .n { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+.plist-filters button.on .n { color: var(--muted); }
+.plist-search { display: flex; gap: 8px; }
+.plist-search input { width: 240px; border-radius: 999px; padding: 6px 14px; }
+.plist-search select { width: auto; border-radius: 999px; padding: 6px 12px; }
+
+.plist-rows { list-style: none; margin: -8px 0 0; padding: 0; }
+.plist-rows > li { border-bottom: 1px solid var(--border); animation: arrive var(--dur-arrive) var(--ease-out) both;
+                   animation-delay: calc(var(--i, 0) * 30ms); }
+.prow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 190px 96px; gap: 18px; align-items: center;
+        padding: 14px 10px; margin: 0 -10px; border-radius: 8px; color: var(--text); text-decoration: none;
+        transition: background var(--dur-fast) var(--ease-out); }
+.prow:hover { background: var(--surface); text-decoration: none; }
+.prow:hover .prow-title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.prow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.prow-score { display: flex; flex-direction: column; line-height: 1.1; }
+.prow-score b { font-size: 26px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.prow-score b.none { color: var(--faint); }
+.prow-score small { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.prow-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prow-title { font-weight: 500; }
+.prow-meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow-note { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow-note.warn { color: var(--warn); }
+.prow-note.bad { color: var(--bad); }
+.prow-cover { display: flex; flex-direction: column; gap: 6px; }
+.prow-cover small { color: var(--muted); font-size: 12px; }
+.prow-cover small.faint { color: var(--faint); }
+.prow-bar { display: flex; gap: 2px; height: 6px; }
+.prow-bar span { display: block; height: 100%; border-radius: 2px; }
+.prow-bar .good { background: var(--good); }
+.prow-bar .warn { background: var(--warn); }
+.prow-bar .bad { background: var(--bad); }
+.prow-state { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.prow-state.good { color: var(--good); }
+.prow-state.warn { color: var(--warn); }
+.prow-state.bad { color: var(--bad); }
+
+@media (max-width: 900px) {
+  .prow { grid-template-columns: 52px minmax(0, 1fr); gap: 6px 14px; align-items: start; }
+  .prow-cover { grid-column: 2; }
+  .prow-state { grid-column: 2; }
+  .plist-search { width: 100%; }
+  .plist-search input { flex: 1; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plist-rows > li { animation: none; }
+}

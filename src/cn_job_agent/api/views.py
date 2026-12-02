@@ -16,11 +16,23 @@ def latest_run(posting):
     return next((r for r in runs if r.status != "failed"), runs[0] if runs else None)
 
 
+def run_note(run):
+    """Why a run stopped, in one line: the most severe screening flag of a paused or rejected run."""
+    if run.status not in ("interrupted", "rejected"):
+        return ""
+    flags = (run.screening or {}).get("flags") or []
+    for severity in ("hard", "soft"):
+        for flag in flags:
+            if flag.get("severity") == severity:
+                return flag.get("message", "")
+    return ""
+
+
 def run_brief(run):
     if run is None:
         return None
     summary = run.summary or {}
-    return {"id": run.id, "status": run.status, "decision": (run.screening or {}).get("decision"),
+    return {"id": run.id, "status": run.status, "decision": (run.screening or {}).get("decision"), "note": run_note(run),
             "score": summary.get("score"), "label": summary.get("label"),
             "required_covered": summary.get("required_covered"), "required_total": summary.get("required_total"),
             "counts": summary.get("counts"), "started_at": iso(run.started_at), "finished_at": iso(run.finished_at)}

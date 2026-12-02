@@ -70,3 +70,11 @@ follows the system).
 One slim sticky bar on top (brand, five sections, the waiting count, the theme switch) instead of a
 sidebar, so pages get the full width. On phones it wraps to two rows: brand and controls, then the
 sections, which scroll sideways if needed.
+
+## Postings list
+
+One row per posting, no table and no card: the score in large type (or a dash), the title with
+company, cities and channel, a small coverage bar with the required-condition count, and the status
+with its colour. A paused or screened-out posting shows why in one line under its title (the API's
+`latest_run.note`, the run's most severe screening flag). The status filters show how many postings
+each holds; the list loads once and filters in the browser.

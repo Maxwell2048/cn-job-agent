@@ -11,6 +11,7 @@ import "./styles.css";
 // Page stylesheets after the global one, so they win where they overlap.
 import "./detail.css";
 import "./intro.css";
+import "./list.css";
 
 applyStoredTheme();   // before the first paint, so a stored dark choice does not flash light
 
