@@ -7,6 +7,10 @@ sends a `_signature` query parameter, but the API answers without it, so it
 is not computed or sent. List rows carry the description and requirement,
 so no detail request is needed. Checked on 2026-11-28 for ByteDance, Xiaomi,
 NIO, XPeng and Bambu Lab.
+
+Social portals have their own website-path per tenant: ByteDance's is
+`society` (checked 2026-12-02; `social` answers "site not exist"), and its
+job pages live under /experienced/, so `page_path` is separate from `portal`.
 """
 from .base import ListedJob, SiteError, compose_jd, millis_to_date, norm_cities, strip_html
 
@@ -14,13 +18,16 @@ PAGE_SIZE = 20
 
 
 class FeishuCollector:
-    def __init__(self, http, base_url, key, company_key, company_name, portal="campus"):
+    def __init__(self, http, base_url, key, company_key, company_name, portal="campus", page_path=None):
         self.http = http
         self.base = base_url.rstrip("/")
         self.key = key
         self.company_key = company_key
         self.company_name = company_name
         self.portal = portal
+        self.page_path = page_path or portal
+        self.channel = "campus" if portal == "campus" else "social"
+        self.label = company_name if self.channel == "campus" else f"{company_name}社招"
         self._token = None
 
     def _headers(self):
@@ -62,8 +69,8 @@ class FeishuCollector:
         parent = (recruit.get("parent") or {}).get("name") or ""
         job = ListedJob(source=self.key, external_id=str(row["id"]), company_key=self.company_key,
                         title=row.get("title", ""), cities=cities,
-                        channel="social" if self.portal == "social" else "campus",
-                        url=f"{self.base}/{self.portal}/position/{row['id']}/detail",
+                        channel=self.channel,
+                        url=f"{self.base}/{self.page_path}/position/{row['id']}/detail",
                         posted_at=millis_to_date(row.get("publish_time")),
                         category="·".join(x for x in (parent, kind) if x))
         job.jd_text = compose_jd(job.title, self.company_name, [

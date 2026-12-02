@@ -189,10 +189,11 @@ class KuaishouCollector(ListApiCollector):
 class XiaohongshuCollector(ListApiCollector):
     key, company_key, company_name = "xiaohongshu", "xiaohongshu", "小红书"
     BASE = "https://job.xiaohongshu.com"
+    channel = "campus"
 
     def page(self, keyword, number):
         data = self.http.request("POST", f"{self.BASE}/websiterecruit/position/pageQueryPosition", json={
-            "recruitType": "campus", "pageNum": number, "pageSize": PAGE_SIZE, "positionName": keyword})
+            "recruitType": self.channel, "pageNum": number, "pageSize": PAGE_SIZE, "positionName": keyword})
         if not data.get("success"):
             self.fail(data)
         payload = data.get("data") or {}
@@ -202,11 +203,16 @@ class XiaohongshuCollector(ListApiCollector):
         places = (row.get("workplace") or "").replace("，", ",").split(",")
         job = ListedJob(source=self.key, external_id=str(row["positionId"]), company_key=self.company_key,
                         title=row.get("positionName", ""), cities=norm_cities(places),
-                        url=f"{self.BASE}/campus/position/{row['positionId']}",
+                        url=f"{self.BASE}/{self.channel}/position/{row['positionId']}", channel=self.channel,
                         posted_at=str(row.get("publishTime") or "")[:10],
                         category="·".join(x for x in (row.get("jobProjectName"), row.get("jobType")) if x))
         return self.jd(job, [("工作职责", row.get("duty")), ("任职要求", row.get("qualification"))])
 
+
+
+class XiaohongshuSocialCollector(XiaohongshuCollector):
+    """The same list API with recruitType "social" (checked 2026-12-02); rows state no years, the JD does."""
+    key, label, channel = "xiaohongshu:social", "小红书社招", "social"
 
 class BaiduCollector(ListApiCollector):
     key, company_key, company_name = "baidu", "baidu", "百度"

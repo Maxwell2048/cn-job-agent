@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from cn_job_agent.collectors import (FEISHU_SITES, SITE_COLLECTORS, ZHIYE_OWN_DOMAIN, AlibabaCollector,
+from cn_job_agent.collectors import (FEISHU_SITES, FEISHU_SOCIAL_SITES, SITE_COLLECTORS, ZHIYE_OWN_DOMAIN, AlibabaCollector,
                                      AmazonCollector, BaiduCollector, FeishuCollector, Http, JDCollector,
                                      KuaishouCollector, MeituanCollector, OppoCollector, PddCollector, SiteError,
                                      WorkdayCollector, XiaohongshuCollector, ZhiyeCollector, build_collectors)
@@ -63,8 +63,10 @@ def test_transient_errors_are_retried_once_and_refusals_are_not():
 
 def test_registry_builds_every_site_with_unique_keys():
     collectors = build_collectors(Http())
-    # Tencent, 14 zhiye tenants, own-domain zhiye, Feishu, the self-hosted sites, Workday, one university and 国聘.
-    assert len(collectors) == 1 + 14 + len(ZHIYE_OWN_DOMAIN) + len(FEISHU_SITES) + len(SITE_COLLECTORS) + 1 + 1 + 1
+    # Tencent, 14 zhiye tenants, own-domain zhiye, Feishu, the self-hosted sites, Workday, one university, 国聘,
+    # and the social sources: 国聘社招, the Feishu social portals, 腾讯社招 and 小红书社招.
+    assert len(collectors) == (1 + 14 + len(ZHIYE_OWN_DOMAIN) + len(FEISHU_SITES) + len(SITE_COLLECTORS) + 1 + 1 + 1
+                               + 1 + len(FEISHU_SOCIAL_SITES) + 2)
     for c in collectors.values():
         # University career sites and 国聘 list many employers, so they have no company key of their own.
         assert c.key and c.company_name and hasattr(c, "search") and hasattr(c, "detail")

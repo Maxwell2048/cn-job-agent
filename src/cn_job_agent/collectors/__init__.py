@@ -8,13 +8,19 @@ careers page calls (no login, no captcha, no signature or encrypted payload):
 see docs/source_survey_2026-11-28.md. The zhiye tenants were found reachable on
 2026-11-27 and 2026-11-28; channels say which of 校园招聘 / 社会招聘 each one
 is searched in.
+
+Social-hiring sources (docs/social_sources_2026-12-02.md) are separate entries
+with their own keys (`…:social`) and `channel = "social"`, so the planner can
+skip them for a profile that only wants campus hiring and does not judge them
+by campus-cohort windows.
 """
 from .base import Http, ListedJob, SiteError
 from .feishu import FeishuCollector
 from .iguopin import IguopinCollector
 from .sites import (AlibabaCollector, AmazonCollector, BaiduCollector, JDCollector, KuaishouCollector,
-                    MeituanCollector, OppoCollector, PddCollector, WorkdayCollector, XiaohongshuCollector)
-from .tencent import TencentCollector
+                    MeituanCollector, OppoCollector, PddCollector, WorkdayCollector, XiaohongshuCollector,
+                    XiaohongshuSocialCollector)
+from .tencent import TencentCollector, TencentSocialCollector
 from .universities import HustCollector
 from .zhiye import ZhiyeCollector
 
@@ -52,6 +58,12 @@ FEISHU_SITES = [
     ("https://bambulab.jobs.feishu.cn", "feishu:bambu", "bambu", "拓竹"),
 ]
 
+# Feishu social portals: base URL, collector key, company key, name, website-path, path of the job pages.
+# NIO, XPeng, Xiaomi and Bambu Lab answer "site not exist" for every social path tried on 2026-12-02.
+FEISHU_SOCIAL_SITES = [
+    ("https://jobs.bytedance.com", "feishu:bytedance:social", "bytedance", "字节跳动", "society", "experienced"),
+]
+
 SITE_COLLECTORS = [AlibabaCollector, MeituanCollector, JDCollector, KuaishouCollector, XiaohongshuCollector,
                    BaiduCollector, PddCollector, OppoCollector, AmazonCollector]
 
@@ -66,10 +78,16 @@ def build_collectors(http, cities=()):
     collectors += [cls(http) for cls in SITE_COLLECTORS]
     collectors.append(HustCollector(http))
     collectors.append(IguopinCollector(http, cities))
+    # Social hiring: kept only for profiles that accept it (planner.channel_allowed).
+    collectors.append(IguopinCollector(http, cities, channels=("social",), key="iguopin:social"))
+    collectors += [FeishuCollector(http, base, key, company, name, portal=portal, page_path=path)
+                   for base, key, company, name, portal, path in FEISHU_SOCIAL_SITES]
+    collectors += [TencentSocialCollector(http), XiaohongshuSocialCollector(http)]
     collectors.append(WorkdayCollector(http, "nvidia.wd5.myworkdayjobs.com", "nvidia", "NVIDIAExternalCareerSite",
                                        "workday:nvidia", "nvidia", "英伟达"))
     return {c.key: c for c in collectors}
 
 
 __all__ = ["Http", "ListedJob", "SiteError", "build_collectors", "TencentCollector", "ZhiyeCollector", "FeishuCollector",
-           "WorkdayCollector", "HustCollector", "IguopinCollector", "ZHIYE_SITES", "ZHIYE_OWN_DOMAIN", "FEISHU_SITES", "SITE_COLLECTORS"]
+           "WorkdayCollector", "HustCollector", "IguopinCollector", "TencentSocialCollector", "XiaohongshuSocialCollector",
+           "ZHIYE_SITES", "ZHIYE_OWN_DOMAIN", "FEISHU_SITES", "FEISHU_SOCIAL_SITES", "SITE_COLLECTORS"]

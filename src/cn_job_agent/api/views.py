@@ -134,7 +134,8 @@ def collection_brief(run):
 def source_names():
     """Collector key -> company or site name ("zhiye:dahua" -> "大华股份"), for display."""
     from .. import collectors
-    return {key: collector.company_name for key, collector in collectors.build_collectors(None, ()).items()}
+    return {key: getattr(collector, "label", collector.company_name)
+            for key, collector in collectors.build_collectors(None, ()).items()}
 
 
 def collection_detail(run):

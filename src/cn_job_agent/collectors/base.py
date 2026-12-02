@@ -32,14 +32,18 @@ class ListedJob:
     jd_text: str = ""           # empty until the detail has been fetched
     channel: str = "campus"     # campus | social
     company_name: str = ""      # the employer, when the site lists several (university career sites)
+    experience: str = ""        # the site's own experience field, e.g. "1-3年" or "三年以上工作经验", when the list has one
 
     def __post_init__(self):
         self.title = " ".join((self.title or "").split())    # some sites put line breaks in titles
 
     def brief(self):
         """What the planner agent sees: enough to judge relevance, no full JD."""
-        return {"source": self.source, "id": self.external_id, "title": self.title, "cities": self.cities,
-                "channel": self.channel, "category": self.category, "posted_at": self.posted_at}
+        brief = {"source": self.source, "id": self.external_id, "title": self.title, "cities": self.cities,
+                 "channel": self.channel, "category": self.category, "posted_at": self.posted_at}
+        if self.experience:
+            brief["experience"] = self.experience
+        return brief
 
 
 class SiteError(RuntimeError):

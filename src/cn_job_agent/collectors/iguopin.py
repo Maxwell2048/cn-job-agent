@@ -10,6 +10,10 @@ One search covers all target cities at once: `district` takes several
 "000000.<province>.<city>" codes, looked up by name in the site's own
 district tree. Without target cities the search is nationwide. Postings whose
 application deadline has passed are skipped.
+
+The social-hiring search is the same request with the 社招 nature code; it is
+registered as its own source (`iguopin:social`, checked 2026-12-02 in
+docs/social_sources_2026-12-02.md).
 """
 import datetime
 
@@ -47,10 +51,13 @@ class IguopinCollector:
     key, company_key, company_name = "iguopin", "", "国聘"
     aggregator = True                # lists many employers; each posting names its own
 
-    def __init__(self, http, cities=(), channels=("campus",), today=None):
+    def __init__(self, http, cities=(), channels=("campus",), today=None, key="iguopin"):
         self.http = http
+        self.key = key
         self.cities = [c for c in cities or [] if c]
         self.channels = channels
+        self.channel = "social" if tuple(channels) == ("social",) else "campus"
+        self.label = "国聘社招" if self.channel == "social" else "国聘"
         self.today = today           # tests pin the date; otherwise China's current date
         self._codes = None
 
@@ -125,7 +132,8 @@ class IguopinCollector:
                         url=f"{SITE}/job/detail?id={row['job_id']}",
                         posted_at=str(row.get("refresh_time") or row.get("update_time") or "")[:10],
                         category=nature or row.get("recruitment_type_cn", ""),
-                        channel=CHANNEL.get(nature, "campus"), company_name=company)
+                        channel=CHANNEL.get(nature, "campus"), company_name=company,
+                        experience=row.get("experience_cn") or "")
         department = (row.get("department_cn") or "").strip()
         majors = "、".join(dict.fromkeys(m for m in row.get("major_cn") or [] if m))   # the site repeats some
         lines = [
