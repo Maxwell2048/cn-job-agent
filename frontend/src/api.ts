@@ -126,6 +126,8 @@ export interface CollectionDetail extends CollectionBrief {
   plan: { source: string; keyword: string; hits: number; in_target_city?: number; error?: string }[];
   trace: { type: string; tool?: string; args?: Record<string, unknown>; text?: string; keywords?: string[] }[];
   saved: { posting_id: number; id: string; title: string; reason: string; source: string }[];
+  /** Collector key -> company or site name; absent in older demo snapshots. */
+  source_names?: Record<string, string>;
 }
 
 export interface Overview {

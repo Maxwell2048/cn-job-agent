@@ -87,3 +87,14 @@ stopped, the score (or the number of new postings), and the state. Only a run th
 pulses. Campus programmes are grouped by sector and read left to right: whether you can apply
 (green can apply, amber check first, red the window excludes you), the company and programme, the
 graduation window with the reason, then cities, status, deadline and the source link.
+
+## Run and collection pages
+
+Both open like the lists: a breadcrumb, the posting title (or collection mode) as the heading and one
+sentence built from the record. A run waiting for you puts the decision first: the reasons with their
+JD sentences and the approve / decline buttons, marked with the amber rule. The LangGraph path sits
+in a hairline frame; the result is a large score with its coverage bar; each step names the actual
+requirement and its verdict instead of an id. A collection shows its counts as a line of numbers, the
+saved postings and the agent's tool calls side by side, and the search plan folded into one row per
+source (results, how many in target cities, best keywords). Sources are named by company, from the
+API's `source_names`.

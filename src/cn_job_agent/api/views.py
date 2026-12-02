@@ -1,5 +1,7 @@
 """Database rows as JSON for the web UI. Nothing here returns secrets: the model
 section names the provider, model and data destination, never the API key."""
+import functools
+
 from sqlalchemy import func, select
 
 from .. import eligibility, geo
@@ -128,9 +130,17 @@ def collection_brief(run):
             "started_at": iso(run.started_at), "finished_at": iso(run.finished_at), "error": run.error}
 
 
+@functools.cache
+def source_names():
+    """Collector key -> company or site name ("zhiye:dahua" -> "大华股份"), for display."""
+    from .. import collectors
+    return {key: collector.company_name for key, collector in collectors.build_collectors(None, ()).items()}
+
+
 def collection_detail(run):
     return {**collection_brief(run), "plan": run.plan or [], "trace": run.trace or [],
-            "saved": (run.stats or {}).get("saved_ids", []), "changed": (run.stats or {}).get("changed_ids", [])}
+            "saved": (run.stats or {}).get("saved_ids", []), "changed": (run.stats or {}).get("changed_ids", []),
+            "source_names": source_names()}
 
 
 def insights(session):
