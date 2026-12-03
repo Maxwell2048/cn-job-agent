@@ -44,9 +44,17 @@ def new_collection_id():
 SEARCHES_PER_SOURCE = 25
 
 
+def default_max_searches(profile, collectors):
+    """Room for every role keyword on every site (rules mode searches each pair once), and at least 25 per
+    site for the agent. With 27 keywords a 25-per-site cap cut the last site's last keywords off."""
+    per_source = max(SEARCHES_PER_SOURCE, len(planner.role_keywords(profile)))
+    return per_source * len(collectors)
+
+
 def collect(settings, mode="auto", database_url=None, collectors=None, chat_model=None, max_saves=50,
             max_searches=None, run_id=None, on_event=None):
-    """max_searches defaults to 25 per job site, so adding sites does not cut the plan short."""
+    """max_searches defaults to every role keyword (at least 25) per job site, so adding sites or keywords
+    does not cut the plan short."""
     if mode not in ("auto", "agent", "rules"):
         raise ValueError("mode 必须是 auto、agent 或 rules")
     url = database_url or settings.database_url
@@ -56,7 +64,7 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
     if collectors is None:
         http = Http()
         collectors = build_collectors(http, profile.get("cities") or ())
-    max_searches = max_searches or SEARCHES_PER_SOURCE * len(collectors)
+    max_searches = max_searches or default_max_searches(profile, collectors)
     with session_scope(url) as s:
         s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats={}, trace=[]))
     ws = planner.Workspace(url, collectors, profile, run_id, max_saves=max_saves, max_searches=max_searches,

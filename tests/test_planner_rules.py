@@ -30,3 +30,10 @@ def test_the_save_budget_is_shared_per_site():
     ws.seen[("a", "3")] = object()
     result = ws.save_jobs("a", ["3"])
     assert result["saved"] == [] and "按网站平均分配" in result["errors"][0]
+
+
+def test_default_search_cap_leaves_room_for_every_keyword_on_every_site():
+    from cn_job_agent.agents.collect import default_max_searches
+    many = {"roles": [{"key": "x", "label": "x", "keywords": [f"关键词{i}" for i in range(30)]}]}
+    assert default_max_searches(many, {"a": 1, "b": 2}) == 60
+    assert default_max_searches(PROFILE, {"a": 1, "b": 2}) == 50     # never below 25 per site

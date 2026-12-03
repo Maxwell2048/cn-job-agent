@@ -641,7 +641,7 @@ def build_parser():
     collect = sub.add_parser("collect", help="搜索规划 Agent：从校招官网采集岗位")
     collect.add_argument("--mode", choices=["auto", "agent", "rules"], default="auto")
     collect.add_argument("--max-saves", type=int, default=50)
-    collect.add_argument("--max-searches", type=int, default=None, help="默认每个网站 25 次")
+    collect.add_argument("--max-searches", type=int, default=None, help="默认每个网站搜索次数 = 岗位关键词数（至少 25）")
     collect.set_defaults(func=cmd_collect)
     collections = sub.add_parser("collections", help="最近的采集记录")
     collections.add_argument("--limit", type=int, default=10)
