@@ -120,6 +120,23 @@ class RoleIn(BaseModel):
     keywords: list[str] = Field(default_factory=list)
 
 
+class ExcludeTitleIn(BaseModel):
+    """A title word the seeker does not want collected; `unless` keeps the title when it also has one of these."""
+    word: str = Field(min_length=1)
+    unless: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _plain_word(cls, value):
+        return {"word": value} if isinstance(value, str) else value
+
+
+class MaterialsOmitIn(BaseModel):
+    """Words the resume materials never use, and why (shown when a draft is rejected)."""
+    words: list[str] = Field(min_length=1)
+    reason: str = ""
+
+
 class EducationIn(BaseModel):
     degree: str = "bachelor"                 # bachelor | master | phd
     undergrad_tier: str = "other"            # 985 | 211 | double_first_class | other
@@ -155,6 +172,8 @@ class ProfileIn(BaseModel):
     birth_date: date | None = None
     experience_years: int = 0
     education: EducationIn = Field(default_factory=EducationIn)
+    exclude_titles: list[ExcludeTitleIn] = Field(default_factory=list)
+    materials_omit: list[MaterialsOmitIn] = Field(default_factory=list)
 
     @field_validator("channels")
     @classmethod
@@ -221,6 +240,8 @@ def load_profile(session, profile: ProfileIn):
     row.testamur_month = profile.testamur_first_day
     row.cscse_cert_date, row.birth_date = profile.cscse_cert_date, profile.birth_date
     row.experience_years, row.education = profile.experience_years, profile.education.model_dump()
+    row.exclude_titles = [x.model_dump() for x in profile.exclude_titles]
+    row.materials_omit = [x.model_dump() for x in profile.materials_omit]
     session.add(row)
     session.flush()
     return row

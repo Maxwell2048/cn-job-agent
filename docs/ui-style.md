@@ -67,7 +67,7 @@ follows the system).
 
 ## Navigation
 
-One slim sticky bar on top (brand, five sections, the waiting count, the theme switch) instead of a
+One slim sticky bar on top (brand, six sections, the waiting count, the theme switch) instead of a
 sidebar, so pages get the full width. On phones it wraps to two rows: brand and controls, then the
 sections, which scroll sideways if needed.
 
@@ -98,3 +98,14 @@ requirement and its verdict instead of an id. A collection shows its counts as a
 saved postings and the agent's tool calls side by side, and the search plan folded into one row per
 source (results, how many in target cities, best keywords). Sources are named by company, from the
 API's `source_names`.
+
+## Search profile (2026-12-03)
+
+The profile page (画像) is where a new user starts: the overview shows a first-run prompt and the
+collection dialog refuses to start until a profile exists. Nothing is prefilled: the example profile
+in the repository is one person's IT search, so its roles appear only as placeholder text, next to
+non-IT examples. Each topic is one section with a label column (what it is for, in one or two
+sentences) and the fields; sections are separated by hairlines, no cards. The two rule lists (role
+types not to collect, words the materials never use) start empty, because they are the seeker's own
+choices, not product defaults. Saving goes to the local database; `cn-agent profile` replaces it from
+`profile.local.yaml`, which the page says next to the save button.

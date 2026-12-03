@@ -18,6 +18,15 @@ export default function Overview() {
   const o = overview.data;
   return (
     <div className="stack" style={{ gap: 56 }}>
+      {o && !o.profile && (
+        <div className="first-run">
+          <div>
+            <strong>第一次使用：先设置求职画像</strong>
+            <p>告诉 Agent 你想找什么岗位、在哪些城市、学历和工作年限。采集、筛选和简历材料都按画像来，不预设任何行业。</p>
+          </div>
+          <Link className="button primary" to="/profile">设置画像</Link>
+        </div>
+      )}
       <Intro waitingCount={o?.postings.review ?? 0} onCollect={() => setStarting(true)} />
       {starting && <StartCollection onClose={() => setStarting(false)} />}
 
@@ -59,14 +68,14 @@ export default function Overview() {
             <div className="error-box">模型不可用（{model.data.provider}）：{model.data.error}</div>
           ) : <Loading />}
         </Card>
-        <Card title="求职画像">
+        <Card title="求职画像" actions={<Link to="/profile">{o?.profile ? "修改" : "设置"}</Link>}>
           {o?.profile ? (
             <dl className="kv">
               <dt>岗位</dt><dd>{o.profile.roles.map((r) => r.label).join("、")}</dd>
               <dt>城市</dt><dd>{o.profile.cities.join("、")}</dd>
               <dt>渠道</dt><dd>{o.profile.channels.join("、")}</dd>
             </dl>
-          ) : <Empty>还没有求职画像：运行 cn-agent profile</Empty>}
+          ) : <Empty>还没有求职画像：先<Link to="/profile">设置想找的岗位和城市</Link></Empty>}
         </Card>
       </div>
 

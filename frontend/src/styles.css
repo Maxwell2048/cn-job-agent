@@ -188,8 +188,8 @@ button, .button { font: inherit; border: 1px solid var(--border); background: va
                   gap: 6px; white-space: nowrap; }
 button:hover:not(:disabled), .button:hover { background: var(--surface-2); text-decoration: none; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover:not(:disabled), .button.primary:hover { filter: brightness(1.08); background: var(--accent); }
 button.danger { color: var(--bad); }
 button.good { color: var(--good); border-color: var(--good); }
 .icon-button { border: 0; background: transparent; font-size: 20px; padding: 0 6px; line-height: 1; }

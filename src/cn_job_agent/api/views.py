@@ -81,6 +81,18 @@ def profile_dict(row):
             "birth_date": row.birth_date, "experience_years": row.experience_years, "education": row.education}
 
 
+def profile_form(row):
+    """The whole profile as the setup page edits it; dates as text. None before the first save."""
+    if row is None:
+        return None
+    return {"roles": row.roles or [], "cities": row.cities or [], "channels": row.channels or [],
+            "testamur_month": row.testamur_month.strftime("%Y-%m") if row.testamur_month else "",
+            "cscse_cert_date": iso(row.cscse_cert_date) or "", "birth_date": iso(row.birth_date) or "",
+            "experience_years": row.experience_years or 0,
+            "education": row.education or {"degree": "bachelor", "undergrad_tier": "other", "qs_rank": None},
+            "exclude_titles": row.exclude_titles or [], "materials_omit": row.materials_omit or []}
+
+
 def load_profile(session, name="default"):
     return session.scalar(select(SearchProfile).where(SearchProfile.name == name))
 

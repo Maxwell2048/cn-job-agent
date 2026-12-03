@@ -456,6 +456,11 @@ def cmd_llm_providers(args, settings):
 
 def cmd_setup(args, settings):
     for step in (cmd_db_upgrade, cmd_seed, cmd_profile, cmd_index):
+        if step is cmd_profile and not Path(settings.profile_file).is_file():
+            # New users can set the profile in the web UI instead of writing the YAML file.
+            _out(f"没有 {settings.profile_file}：跳过画像导入。运行 cn-agent serve 后在网页的「画像」页设置，"
+                 "或复制 profile.example.yaml 填写后运行 cn-agent profile。")
+            continue
         code = step(argparse.Namespace(file=None, all_sections=False), settings)
         if code:
             return code

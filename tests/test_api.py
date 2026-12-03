@@ -144,3 +144,37 @@ def test_insights_list_skill_gaps_only(client, world):
     gaps = [g["text"] for g in client.get("/api/insights").json()["top_gaps"]]
     assert "熟悉 Kubernetes" in gaps
     assert not {"2027届应届毕业生", "能接受出差", "工作地点深圳"} & set(gaps)
+
+
+def test_profile_setup_page_reads_and_saves_the_profile(client):
+    current = client.get("/api/profile").json()["profile"]
+    assert current["roles"] and current["exclude_titles"] == [] and current["materials_omit"] == []
+    form = {
+        "roles": [{"label": "产品经理", "keywords": ["产品经理", "AI 产品", " "]}, {"label": "  ", "keywords": []}],
+        "cities": ["上海", " "], "channels": ["campus", "social_entry"], "testamur_month": "2026-06",
+        "experience_years": 1, "education": {"degree": "bachelor", "undergrad_tier": "211", "qs_rank": None},
+        "exclude_titles": [{"word": "销售", "unless": []}, {"word": " ", "unless": []}],
+        "materials_omit": [{"words": ["实习"], "reason": "没有实习经历"}, {"words": [""], "reason": "空"}],
+    }
+    saved = client.put("/api/profile", json=form)
+    assert saved.status_code == 200, saved.text
+    profile = saved.json()["profile"]
+    assert profile["roles"] == [{"key": "role1", "label": "产品经理", "keywords": ["产品经理", "AI 产品"]}]
+    assert profile["cities"] == ["上海"] and profile["testamur_month"] == "2026-06"
+    assert profile["exclude_titles"] == [{"word": "销售", "unless": []}]
+    assert profile["materials_omit"] == [{"words": ["实习"], "reason": "没有实习经历"}]
+    assert client.get("/api/overview").json()["profile"]["roles"][0]["label"] == "产品经理"
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"roles": []}, "岗位方向"),
+    ({"roles": [{"label": "数据分析", "keywords": []}]}, "关键词"),
+    ({"cities": []}, "城市"),
+    ({"channels": ["somewhere"]}, "渠道"),
+    ({"education": {"degree": "diploma"}}, "学历"),
+])
+def test_profile_setup_rejects_incomplete_forms(client, change, message):
+    form = {"roles": [{"label": "数据分析", "keywords": ["数据分析"]}], "cities": ["上海"], "channels": ["campus"],
+            **change}
+    response = client.put("/api/profile", json=form)
+    assert response.status_code == 422 and message in response.json()["detail"]

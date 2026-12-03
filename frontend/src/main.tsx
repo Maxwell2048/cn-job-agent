@@ -12,6 +12,7 @@ import "./styles.css";
 import "./detail.css";
 import "./intro.css";
 import "./list.css";
+import "./profile.css";
 
 applyStoredTheme();   // before the first paint, so a stored dark choice does not flash light
 

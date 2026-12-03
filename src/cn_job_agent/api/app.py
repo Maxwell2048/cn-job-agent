@@ -49,6 +49,32 @@ class ResumeBody(BaseModel):
     approve: bool | None = None
 
 
+class ProfileBody(BaseModel):
+    """What the setup page sends; checked against the same schema as profile.local.yaml."""
+    roles: list[dict] = Field(default_factory=list)
+    cities: list[str] = Field(default_factory=list)
+    channels: list[str] = Field(default_factory=list)
+    testamur_month: str = ""
+    cscse_cert_date: str = ""
+    birth_date: str = ""
+    experience_years: int = Field(0, ge=0, le=50)
+    education: dict = Field(default_factory=dict)
+    exclude_titles: list[dict] = Field(default_factory=list)
+    materials_omit: list[dict] = Field(default_factory=list)
+
+
+def profile_errors(exc):
+    """A pydantic ValidationError as short Chinese lines for the form."""
+    names = {"roles": "岗位方向", "cities": "城市", "channels": "渠道", "testamur_month": "学位证书月份",
+             "cscse_cert_date": "留服认证日期", "birth_date": "出生日期", "experience_years": "工作年限",
+             "education": "学历", "exclude_titles": "不要的岗位类型", "materials_omit": "材料里不写的内容"}
+    lines = []
+    for error in exc.errors():
+        where = names.get(str(error["loc"][0]), str(error["loc"][0])) if error["loc"] else "画像"
+        lines.append(f"{where}：{error['msg'].removeprefix('Value error, ')}")
+    return "；".join(lines)
+
+
 class CollectBody(BaseModel):
     mode: str = "auto"
 
@@ -74,6 +100,46 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
     def overview():
         with session_scope(url) as s:
             return views.overview(s)
+
+    @app.get("/api/profile")
+    def get_profile():
+        with session_scope(url) as s:
+            return {"profile": views.profile_form(views.load_profile(s))}
+
+    @app.put("/api/profile")
+    def put_profile(body: ProfileBody):
+        """Save the setup page's profile to the database (profile.local.yaml is not touched;
+        `cn-agent profile` loads that file and replaces what was saved here)."""
+        from pydantic import ValidationError
+
+        from ..seed.loader import ProfileIn, load_profile
+        data = body.model_dump()
+        roles = [r for r in data["roles"] if (r.get("label") or "").strip()]
+        for i, role in enumerate(roles, 1):
+            role["label"] = role["label"].strip()
+            role["key"] = role.get("key") or f"role{i}"
+            role["keywords"] = [k.strip() for k in role.get("keywords") or [] if k and k.strip()]
+        data["roles"] = roles
+        data["cities"] = [c.strip() for c in data["cities"] if c and c.strip()]
+        data["exclude_titles"] = [x for x in data["exclude_titles"] if (x.get("word") or "").strip()]
+        data["materials_omit"] = [x for x in data["materials_omit"] if any((w or "").strip() for w in x.get("words") or [])]
+        for key in ("testamur_month", "cscse_cert_date", "birth_date"):
+            data[key] = data[key] or None
+        if not roles:
+            raise HTTPException(422, "岗位方向：至少填一个岗位方向和它的搜索关键词")
+        if not data["cities"]:
+            raise HTTPException(422, "城市：至少填一个目标城市")
+        if not data["channels"]:
+            raise HTTPException(422, "渠道：至少选一个")
+        if any(not r["keywords"] for r in roles):
+            raise HTTPException(422, "岗位方向：每个方向至少填一个搜索关键词")
+        try:
+            profile = ProfileIn.model_validate(data)
+        except ValidationError as exc:
+            raise HTTPException(422, profile_errors(exc)) from exc
+        with session_scope(url) as s:
+            row = load_profile(s, profile)
+            return {"profile": views.profile_form(row)}
 
     @app.get("/api/model")
     def model():

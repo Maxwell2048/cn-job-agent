@@ -11,6 +11,7 @@ import RunTrace from "./pages/RunTrace";
 import Collections from "./pages/Collections";
 import CollectionDetail from "./pages/CollectionDetail";
 import Companies from "./pages/Companies";
+import Profile from "./pages/Profile";
 import { Empty } from "./components";
 
 const NAV = [
@@ -19,6 +20,7 @@ const NAV = [
   { to: "/runs", label: "Agent 运行" },
   { to: "/collections", label: "采集" },
   { to: "/companies", label: "企业校招" },
+  { to: "/profile", label: "画像" },
 ];
 
 export default function App() {
@@ -69,6 +71,7 @@ export default function App() {
           <Route path="/collections" element={<Collections />} />
           <Route path="/collections/:id" element={<CollectionDetail />} />
           <Route path="/companies" element={<Companies />} />
+          <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Empty>没有这个页面</Empty>} />
         </Routes>
       </main>

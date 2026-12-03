@@ -94,6 +94,10 @@ class SearchProfile(Base):
     experience_years: Mapped[int] = mapped_column(Integer, default=0)
     # {degree: bachelor|master|phd, undergrad_tier: 985|211|double_first_class|other, qs_rank: int|null}
     education: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # The seeker's own rules (empty by default): [{word, unless: [..]}] titles not collected,
+    # [{words: [..], reason}] what the resume materials never claim.
+    exclude_titles: Mapped[list] = mapped_column(JSON, default=list)
+    materials_omit: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 

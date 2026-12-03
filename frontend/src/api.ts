@@ -140,6 +140,20 @@ export interface Overview {
   recent_collections: CollectionBrief[];
 }
 
+/** The whole search profile as the setup page edits it (GET / PUT /api/profile). */
+export interface ProfileForm {
+  roles: { key?: string; label: string; keywords: string[] }[];
+  cities: string[];
+  channels: string[];
+  testamur_month: string;
+  cscse_cert_date: string;
+  birth_date: string;
+  experience_years: number;
+  education: { degree: string; undergrad_tier: string; qs_rank: number | null };
+  exclude_titles: { word: string; unless: string[] }[];
+  materials_omit: { words: string[]; reason: string }[];
+}
+
 export interface ModelInfo {
   ok: boolean;
   provider: string;
@@ -276,10 +290,25 @@ async function staticRequest<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: unknown) =>
   (STATIC_DEMO ? staticRequest<T> : request<T>)(path, { method: "POST", body: JSON.stringify(body) });
 const get = <T>(path: string) => (STATIC_DEMO ? staticRequest<T>(path) : request<T>(path));
+const put = <T>(path: string, body: unknown) =>
+  (STATIC_DEMO ? staticRequest<T> : request<T>)(path, { method: "PUT", body: JSON.stringify(body) });
+
+/** The demo snapshot has only the public part of the profile (overview): the rest stays empty there. */
+function demoProfile(o: Overview): { profile: ProfileForm | null } {
+  if (!o.profile) return { profile: null };
+  return { profile: {
+    roles: o.profile.roles.map((r) => ({ ...r, keywords: r.keywords ?? [] })), cities: o.profile.cities,
+    channels: o.profile.channels, testamur_month: "", cscse_cert_date: "", birth_date: "", experience_years: 0,
+    education: { degree: "master", undergrad_tier: "other", qs_rank: null }, exclude_titles: [], materials_omit: [],
+  } };
+}
 
 export const api = {
   overview: () => get<Overview>("/api/overview"),
   model: () => get<ModelInfo>("/api/model"),
+  profile: () => (STATIC_DEMO ? get<Overview>("/api/overview").then(demoProfile)
+    : get<{ profile: ProfileForm | null }>("/api/profile")),
+  saveProfile: (form: ProfileForm) => put<{ profile: ProfileForm }>("/api/profile", form),
   insights: () => get<Insights>("/api/insights"),
   graph: () => get<GraphShape>("/api/graph"),
   postings: (params: { status?: string; q?: string } = {}) => {

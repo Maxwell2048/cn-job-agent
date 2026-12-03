@@ -27,3 +27,13 @@ education:
   degree: master            # bachelor | master | phd
   undergrad_tier: other     # 985 | 211 | double_first_class | other
   qs_rank: 150              # QS rank of the highest-degree university, or null
+# Optional: role types not to collect. A title with `word` is skipped unless it also has one of `unless`.
+# Empty by default: nothing beyond internships and postings marked as tests is skipped.
+exclude_titles: []
+#  - word: 销售
+#  - word: 运营
+#    unless: [开发, 工程师, 技术]
+# Optional: what the resume materials and interview prep must never claim, and why.
+materials_omit: []
+#  - words: [实习]
+#    reason: 没有实习经历

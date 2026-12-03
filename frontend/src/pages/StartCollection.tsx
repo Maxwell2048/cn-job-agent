@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { useData } from "../hooks";
 import { ErrorBox, Modal } from "../components";
 
 const MODES = [
@@ -14,6 +15,9 @@ export default function StartCollection({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const overview = useData(() => api.overview());
+  const profile = overview.data?.profile;
+  const social = profile?.channels.includes("social_entry");
 
   async function start() {
     setBusy(true);
@@ -27,10 +31,19 @@ export default function StartCollection({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="从校招官网采集岗位" onClose={onClose}>
-      <p className="muted" style={{ marginTop: 0 }}>
-        搜索腾讯、科大讯飞、传音的校招官网（公开接口，每个网站每秒最多 1 次请求），把符合画像的岗位存进列表。
-      </p>
+    <Modal title="采集岗位" onClose={onClose}>
+      {overview.data && !profile ? (
+        <div className="notice warn" style={{ marginTop: 0 }}>
+          还没有求职画像，Agent 不知道该搜什么。先<Link to="/profile" onClick={onClose}>设置想找的岗位和城市</Link>。
+        </div>
+      ) : (
+        <p className="muted" style={{ marginTop: 0 }}>
+          用画像里的关键词{profile ? `（${profile.roles.map((r) => r.label).join("、")}）` : ""}
+          搜索企业招聘官网、国聘和高校就业网的公开岗位接口，只保存在目标城市{profile ? `（${profile.cities.join("、")}）` : ""}
+          的岗位。{social ? "画像接受社招，所以也搜社招来源。" : "画像只看校招，社招来源不搜。"}
+          每个网站每秒最多请求 1 次。
+        </p>
+      )}
       <ErrorBox error={error} />
       <div className="stack" style={{ gap: 8 }}>
         {MODES.map((m) => (
@@ -43,7 +56,7 @@ export default function StartCollection({ onClose }: { onClose: () => void }) {
       </div>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
         <button onClick={onClose}>取消</button>
-        <button className="primary" onClick={start} disabled={busy}>{busy ? "正在开始…" : "开始采集"}</button>
+        <button className="primary" onClick={start} disabled={busy || !profile}>{busy ? "正在开始…" : "开始采集"}</button>
       </div>
     </Modal>
   );

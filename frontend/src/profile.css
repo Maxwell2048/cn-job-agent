@@ -1,0 +1,29 @@
+/* Search profile setup (pages/Profile.tsx): a label column and the fields, one section per topic,
+   separated by hairlines like the other list pages. No colour except the shared notices. */
+.profile-page { gap: 0; }
+.profile-page .plist-head { margin-bottom: 18px; }
+.profile-page .plist-head p { max-width: 720px; }
+.pf-section { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 28px;
+  padding: 22px 0; border-top: 1px solid var(--border); }
+.pf-label h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.pf-label p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.pf-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pf-body.form-grid { display: grid; }
+.pf-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; }
+.pf-remove { font-size: 12.5px; padding: 6px 10px; }
+.pf-add { align-self: flex-start; border-style: dashed; color: var(--muted); }
+.pf-checks { display: flex; flex-direction: column; gap: 8px; }
+.pf-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pf-check input { width: auto; margin-top: 4px; }
+.pf-check > span { display: flex; flex-direction: column; gap: 2px; }
+.pf-actions { display: flex; flex-direction: column; gap: 12px; padding-top: 22px; border-top: 1px solid var(--border); }
+.pf-saved a { margin: 0 2px; }
+@media (max-width: 760px) {
+  .pf-section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pf-row { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .pf-remove { justify-self: start; }
+}
+/* Overview: the first-run prompt when there is no profile yet. */
+.first-run { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 18px 20px; }
+.first-run p { margin: 4px 0 0; color: var(--muted); max-width: 640px; }

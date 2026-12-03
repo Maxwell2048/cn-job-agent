@@ -19,7 +19,13 @@ def sec(id_, project_id, text, project="Demo 项目：检索系统"):
     return Section(id_, project_id, project, "我的工作 检索", "demo.md", 3, 5, text)
 
 
-def inputs(greeting_max=150):
+# A profile's own materials rules (profile.example.yaml shows the format).
+OMIT = [{"words": ["Active Directory", "Entra", "Intune", "Windows Server", "Exchange"],
+         "reason": "管理员侧 IT 经验"},
+        {"words": ["实习"], "reason": "实习经历"}]
+
+
+def inputs(greeting_max=150, omit=OMIT):
     e1 = sec("E001", "P1", "我用 Python 和 FastAPI 实现检索接口，测试 120 项全部通过。")
     e2 = sec("E002", "P2", "共同完成 BiLSTM 模型训练，验证集 accuracy 0.73。", project="NLI 课程项目")
     g1 = Section("G01", "", "个人基本信息", "学历 Education", "profile.md", 6, 9, "信息技术硕士（人工智能方向）")
@@ -27,7 +33,18 @@ def inputs(greeting_max=150):
                   [], [], [{"project_id": "P1", "title": e1.project, "score": 3, "sections": [e1]},
                            {"project_id": "P2", "title": e2.project, "score": 1, "sections": [e2]}],
                   [g1], [["编程语言", "Python（精通）；SQL（熟练）"]], None, greeting_max,
-                  {"E001": e1, "E002": e2, "G01": g1})
+                  {"E001": e1, "E002": e2, "G01": g1}, materials.omit_rules(omit), materials.omit_prompt(omit))
+
+
+def test_the_profile_decides_what_else_is_never_written():
+    text = "在实习期间用 Python 管理 WindowsServer 和检索接口。"
+    assert any("管理员侧" in e for e in materials.flatten(check(bullet(text), inputs())))
+    assert any("实习经历" in e for e in materials.flatten(check(bullet(text), inputs())))
+    # Without those rules in the profile, neither is a problem (only the general checks apply).
+    assert not any("管理员侧" in e or "实习" in e for e in materials.flatten(check(bullet(text), inputs(omit=[]))))
+    assert materials.omit_prompt(OMIT) == ("\n   求职者设定不写的内容：管理员侧 IT 经验（Active Directory、Entra、Intune、"
+                                          "Windows Server、Exchange）；实习经历（实习）。")
+    assert materials.omit_prompt([]) == ""
 
 
 def draft(**override):

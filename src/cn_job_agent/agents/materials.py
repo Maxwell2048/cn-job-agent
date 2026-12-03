@@ -10,9 +10,9 @@ on, and the program checks each one before accepting it:
   * citations exist and belong to the right project
   * every Latin tool name and every number appears in the cited text
   * claims such as 多 Agent / 工具调用 / 生产环境 appear in the cited text
-  * nothing from the claim boundaries the job seeker set (admin-side IT,
-    help-desk work, internships, inflated wording, internal review wording,
-    team size)
+  * no inflated wording, internal review wording or team size, and nothing
+    the job seeker's profile rules out (materials_omit, e.g. kinds of work
+    experience they do not want claimed)
 
 A failed check goes back to the model with the reasons (job_rag_starter's
 attempt budget); whatever still fails after that is dropped and reported.
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from ..db.models import AgentRun, RequirementMatch
+from ..db.models import AgentRun, RequirementMatch, SearchProfile
 from ..db.session import session_scope
 from ..rag import bridge
 
@@ -46,7 +46,7 @@ SYSTEM_PROMPT = """你是求职材料写作 Agent，替一位求职者写中文�
 写作要求：
 1. 用 HR 看得懂的专业、成熟、简洁的中文。可以概括、合并同一项目里的事实、说明工作的目的和价值，可以用"清晰""可靠""实用"这类温和的词。
 2. 不得新增材料里没有的工具、框架、数字、雇主、职位、职责、用户规模或成果。团队成果不写成个人成果，指标保留"验证集"等限定。不写团队人数。
-3. 不写：管理员侧的 IT 经验（Active Directory、Entra ID、Intune、Windows Server、Exchange）、服务台或终端用户支持工作经历、实习经历、"显著提升""大幅"等夸大说法、没测量过的百分比，以及"自述""待核对""未核实"之类的内部用语。
+3. 不写："显著提升""大幅"等夸大说法、没测量过的百分比，以及"自述""待核对""未核实"之类的内部用语。{omit}
 4. "多 Agent""工具调用""生产环境""上线"这类说法，只有引用的原文里写了才能写。
 5. 每一条内容都要在 cites 里列出依据的编号：项目要点只能引用本项目的 E 编号；个人简介和打招呼语可以引用任何 E 或 G 编号。
 
@@ -78,11 +78,8 @@ SCHEMA = {
     },
 }
 
-# Claim boundaries (个人求职档案 08_表述边界与待确认事项): never written.
+# Never written, for any job seeker. What a seeker rules out for themself is in the profile (omit_rules).
 FORBIDDEN = [
-    (re.compile(r"Active\s*Directory|Entra|Intune|Windows\s*Server|Exchange", re.I), "管理员侧 IT 经验（材料只到使用者层面）"),
-    (re.compile(r"服务台|help\s*desk|service\s*desk|终端用户支持|end-user support", re.I), "服务台 / 终端用户支持工作经历"),
-    (re.compile(r"实习"), "实习经历（没有实习经历）"),
     (re.compile(r"显著|大幅|极大|领先|顶尖|significantly|proven", re.I), "夸大说法"),
     (re.compile(r"自述|待核对|未核实|本人确认|self-reported|unverified", re.I), "内部核对用语"),
     (re.compile(r"\d+\s*(?:人|名成员|名同学)(?:团队|小组|协作)?"), "团队人数（中文简历不写人数）"),
@@ -123,6 +120,11 @@ class Inputs:
     base: dict | None
     greeting_max: int = 150
     by_id: dict = field(default_factory=dict)
+    omit: list = field(default_factory=list)      # [(pattern, reason)] from the profile's materials_omit
+    omit_note: str = ""                           # the same rules as a prompt line
+
+    def forbidden(self):
+        return FORBIDDEN + self.omit
 
     def payload(self):
         return {
@@ -176,6 +178,28 @@ def base_project(base, title):
     return None
 
 
+def omit_rules(entries):
+    """The profile's materials_omit ([{words, reason}]) as (pattern, reason) checks. A space inside a
+    word matches any spacing ("Windows Server" also catches "WindowsServer")."""
+    rules = []
+    for entry in entries or []:
+        words = [w.strip() for w in entry.get("words") or [] if w and w.strip()]
+        if words:
+            pattern = "|".join(r"\s*".join(re.escape(part) for part in w.split()) for w in words)
+            rules.append((re.compile(pattern, re.I), entry.get("reason") or "、".join(words)))
+    return rules
+
+
+def omit_prompt(entries):
+    """The prompt line for the seeker's own rules (the profile's materials_omit), or ""."""
+    parts = []
+    for entry in entries or []:
+        words = "、".join(w.strip() for w in entry.get("words") or [] if w and w.strip())
+        if words:
+            parts.append(f"{entry['reason']}（{words}）" if entry.get("reason") else words)
+    return ("\n   求职者设定不写的内容：" + "；".join(parts) + "。") if parts else ""
+
+
 def gather(settings, run_id, database_url=None):
     """Everything the model may use for this run, numbered for citation."""
     url = database_url or settings.database_url
@@ -191,6 +215,8 @@ def gather(settings, run_id, database_url=None):
         matches = s.scalars(select(RequirementMatch).where(RequirementMatch.run_id == run_id)).all()
         rows = [{"id": m.requirement_id, "text": m.text, "importance": m.importance, "category": m.category,
                  "verdict": m.verdict, "evidence": m.evidence} for m in matches]
+        profile = s.scalar(select(SearchProfile).where(SearchProfile.name == "default"))
+        omit_entries = list(profile.materials_omit or []) if profile else []
 
     scores = {}
     for row in rows:
@@ -229,7 +255,7 @@ def gather(settings, run_id, database_url=None):
             and r["category"] not in ("responsibility", "location", "other")]
     base = load_base(settings.resume_base)
     return Inputs(run_id, posting_info, requirements, gaps, projects, general, base_skills(base), base,
-                  settings.greeting_max_chars, by_id)
+                  settings.greeting_max_chars, by_id, omit_rules(omit_entries), omit_prompt(omit_entries))
 
 
 # ---------------------------------------------------------------- checks
@@ -254,7 +280,7 @@ def text_errors(where, text, cites, allowed, inputs, extra=""):
     for number in sorted(set(NUMBER.findall(text))):
         if number not in source:
             errors.append(f"{where} 写了数字「{number}」，但引用的原文里没有")
-    for pattern, reason in FORBIDDEN:
+    for pattern, reason in inputs.forbidden():
         if pattern.search(text):
             errors.append(f"{where} 含有不能写的内容：{reason}")
     for phrase in CONDITIONAL:
@@ -275,7 +301,7 @@ def check(data, inputs):
     # The summary and greeting may name the confirmed skills and the role applied for ("应聘 Data Agent 工程师").
     skills_text = "\n".join([f"{g} {i}" for g, i in inputs.skills] + [inputs.posting.get("title", "")])
     target = data.get("target_title", "")
-    add("target", [f"求职意向写了不能写的内容：{r}" for p, r in FORBIDDEN if p.search(target)])
+    add("target", [f"求职意向写了不能写的内容：{r}" for p, r in inputs.forbidden() if p.search(target)])
     if len(target) > 40:
         add("target", ["求职意向太长（最多 40 字）"])
     summary = data.get("summary") or {}
@@ -360,7 +386,7 @@ def generate(inputs, llm, timeout_seconds=None):
     goes back to the model with the reasons. If the budget runs out (an LLMError,
     recognisable by its error_type), one more draft is taken unchecked and every
     item that still fails is dropped."""
-    system = SYSTEM_PROMPT.replace("{greeting_max}", str(inputs.greeting_max))
+    system = SYSTEM_PROMPT.replace("{greeting_max}", str(inputs.greeting_max)).replace("{omit}", inputs.omit_note)
 
     def validate(data):
         return flatten(check(data, inputs))[:12]

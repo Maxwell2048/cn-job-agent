@@ -41,7 +41,7 @@ SCREENED_CATEGORIES = {"location"}   # handled by rule_screen, not sent to evide
 PROGRAM_FIELDS = ("title", "window_start", "window_end", "basis", "accepts_prior_unemployed", "status_text",
                   "deadline", "deadline_text", "cohort")
 PROFILE_FIELDS = ("name", "roles", "cities", "channels", "testamur_month", "cscse_cert_date", "birth_date",
-                  "experience_years", "education")
+                  "experience_years", "education", "exclude_titles", "materials_omit")
 POSTING_FIELDS = ("id", "title", "company_name", "city", "url", "channel", "jd_text", "source")
 
 
