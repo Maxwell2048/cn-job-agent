@@ -31,10 +31,24 @@ from ..db.models import CampusProgram, Company, JobPosting
 from ..db.session import session_scope
 from . import postings
 
-# Titles the rules mode never keeps: internships (the job seeker has graduated). Seniority is not judged
-# from the title (2026-12-03): "高级" or "架构师" in a title can go with a JD that asks for 1-3 years, and a
-# plain title with one that asks for 5. The screening agent reads the experience the JD itself asks for.
-EXCLUDE_TITLE = re.compile(r"实习|intern", re.I)
+# Titles the rules mode never keeps (2026-12-03):
+#   - internships (the job seeker has graduated);
+#   - product-manager and operations roles, which match "Agent" / "智能体" keywords but are not target roles.
+#     "运营" alone is too broad: 运营开发, 技术运营, 服务运营-综合运维 and "Agent应用开发工程师（销售运营）"
+#     are technical roles, so an operations title is dropped only when it names no technical work;
+#   - test postings the employer marks as not for applying ("测试勿投递").
+# Seniority is not judged from the title: "高级" or "架构师" in a title can go with a JD that asks for 1-3
+# years, and a plain title with one that asks for 5. The screening agent reads the experience in the JD.
+TEST_POSTING = re.compile(r"勿投|测试岗位|测试职位")
+EXCLUDE_TITLE = re.compile(r"实习|intern|产品经理|" + TEST_POSTING.pattern, re.I)
+OPERATIONS = re.compile(r"运营")
+TECHNICAL = re.compile(r"开发|工程师|技术|运维|研发|数据|算法|engineer|developer", re.I)
+
+
+def excluded_title(title):
+    """True for titles the rules mode never keeps (see above)."""
+    title = title or ""
+    return bool(EXCLUDE_TITLE.search(title) or (OPERATIONS.search(title) and not TECHNICAL.search(title)))
 
 
 class Workspace:
@@ -125,6 +139,9 @@ class Workspace:
                 continue
             if not channel_allowed(getattr(job, "channel", "campus"), self.profile):
                 result["errors"].append(f"{external_id} 是社招岗位，求职者没有选择社招")
+                continue
+            if TEST_POSTING.search(job.title):
+                result["errors"].append(f"{external_id}「{job.title}」是招聘方标注的测试岗位，不保存")
                 continue
             if self._known_ids(source, [job.external_id]):
                 result["duplicates"].append(job.external_id)
@@ -232,7 +249,7 @@ def run_rules(ws):
             for row in found["results"]:
                 hits = matched_keywords(row["title"], keywords)
                 # The site's own category catches intern postings whose title does not say so (飞书招聘 lists them as 实习).
-                excluded = EXCLUDE_TITLE.search(row["title"]) or re.search(r"实习|intern", row.get("category") or "", re.I)
+                excluded = excluded_title(row["title"]) or re.search(r"实习|intern", row.get("category") or "", re.I)
                 if (row["in_target_city"] and not row["already_saved"] and hits and not excluded
                         and channel_allowed(row.get("channel", "campus"), ws.profile)):
                     ws.save_jobs(source["source"], [row["id"]], reason=f"规则：标题含岗位关键词 {'、'.join(hits)}")
@@ -247,7 +264,7 @@ def _rules_announcements(ws, source, keywords, limit=60):
         return
     collector = ws.collectors[source]
     for row in found["results"]:
-        if row["already_saved"] or EXCLUDE_TITLE.search(row["title"]):
+        if row["already_saved"] or excluded_title(row["title"]):
             continue
         job = ws.seen[(source, row["id"])]
         try:
@@ -270,7 +287,9 @@ SYSTEM_PROMPT = """你是求职搜索规划 Agent，替一位求职者在企业�
    channel 为 social 的是社招来源，不看届别，求职者只看校招时跳过它们。
 2. 对每个网站，用求职者目标岗位的关键词搜索（中文和英文各试，例如 "Agent"、"智能体"、"大模型应用"、"全栈"、"数据分析"、"技术支持"）。
 3. 只保存同时满足以下条件的岗位：标题和求职者的目标岗位类型相关；in_target_city 为 true；already_saved 为 false。
-   不保存实习岗，以及和目标岗位无关的岗位（如游戏策划、销售、硬件设计）。
+   不保存实习岗，以及和目标岗位无关的岗位（如游戏策划、销售、硬件设计）；
+   标题含"产品经理""运营"的不是目标岗位，即使标题里有 Agent、智能体等关键词也不保存；
+   标题写明"测试勿投递"之类的是招聘方的测试岗位，不保存。
    不要按标题里的"高级""资深""专家""架构师"等字样判断级别，级别和年限由后续的筛选 Agent 按 JD 原文判断。
    每条结果的 channel 是 campus（校招）或 social（社招）。求职者接受社招时，社招岗位也可以保存。
    结果里的 experience 是网站标的经验要求，只作参考，不要据此跳过岗位；工作年限由筛选 Agent 按 JD 原文判断。

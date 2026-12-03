@@ -137,3 +137,11 @@ def test_social_postings_are_not_saved_for_a_campus_only_profile():
                                                  title="后端", channel="social")
     result = ws.save_jobs("tencent:social", ["1"])
     assert result["saved"] == [] and "社招" in result["errors"][0]
+
+
+def test_employer_test_postings_are_never_saved():
+    ws = Workspace("", {}, {"channels": ["campus", "social_entry"]}, "r")
+    ws.seen[("iguopin:social", "9")] = ListedJob(source="iguopin:social", external_id="9", company_key="",
+                                                 title="技术支持工程师1113（测试勿投递）", channel="social")
+    result = ws.save_jobs("iguopin:social", ["9"])
+    assert result["saved"] == [] and "测试岗位" in result["errors"][0]
