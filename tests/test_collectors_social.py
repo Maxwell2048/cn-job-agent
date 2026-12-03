@@ -5,7 +5,8 @@ import json
 import httpx
 import pytest
 
-from cn_job_agent.agents.planner import Workspace, over_experience, stated_years
+from cn_job_agent.agents.planner import Workspace
+from cn_job_agent.agents.screening import HARD, INFO, rule_flags
 from cn_job_agent.collectors import (FEISHU_SOCIAL_SITES, FeishuCollector, Http, IguopinCollector,
                                      TencentSocialCollector, XiaohongshuSocialCollector, build_collectors)
 from cn_job_agent.collectors.base import ListedJob
@@ -120,17 +121,14 @@ def test_registry_adds_the_social_sources_next_to_the_campus_ones():
     assert collectors["feishu:bytedance"].channel == "campus"
 
 
-@pytest.mark.parametrize("label, years", [
-    ("1-3年", 1), ("三年以上工作经验", 3), ("两年以上", 2), ("经验不限", 0), ("应届生", 0), ("", None), ("面议", None)])
-def test_stated_years(label, years):
-    assert stated_years(label) == years
-
-
-@pytest.mark.parametrize("label, own, over", [
-    ("1-3年", 0, False), ("两年以上", 0, False), ("三年以上工作经验", 0, True), ("三年以上工作经验", 1, False),
-    ("5年以上", 2, True), ("", 0, False)])
-def test_over_experience_follows_the_two_year_slack(label, own, over):
-    assert over_experience(label, {"experience_years": own}) is over
+@pytest.mark.parametrize("line, severity", [
+    ("经验要求：三年以上工作经验", HARD), ("经验要求：5-10年", HARD), ("经验要求：1-3年", INFO), ("经验要求：两年以上", INFO)])
+def test_screening_reads_the_experience_line_the_collectors_write(line, severity):
+    """Collection keeps postings whatever their stated experience (2026-12-03); screening judges the JD,
+    including the 经验要求 line that 国聘 and 腾讯 postings carry, with the 2-year slack."""
+    text = f"后端开发工程师\n\n公司：腾讯\n工作地点：深圳\n{line}\n\n岗位职责：\n负责后端服务\n"
+    flags = rule_flags({"jd_text": text, "city": "深圳", "channel": "social"}, {"experience_years": 0})
+    assert [f["severity"] for f in flags if f["code"] == "experience"] == [severity]
 
 
 def test_social_postings_are_not_saved_for_a_campus_only_profile():

@@ -3,7 +3,7 @@
 目的：找出能自动采集、在苏州 / 武汉 / 深圳 / 杭州有岗位、而且对**经验 2 年以内或不限**的求职者开放的社招来源。
 校招来源见 [source_survey_2026-11-28.md](source_survey_2026-11-28.md)，这份只看社招。
 
-**已接入（2026-12-02）**：国聘社招（`iguopin:social`）、字节跳动社招（`feishu:bytedance:social`）、腾讯社招（`tencent:social`）、小红书社招（`xiaohongshu:social`）。只在画像的 `channels` 含 `social_entry` 或 `social` 时搜索；社招来源不按校招届别窗口判断；列表带经验字段的（国聘、腾讯），规则模式会跳过要求超过“你的经验 + 2 年”的岗位。
+**已接入（2026-12-02）**：国聘社招（`iguopin:social`）、字节跳动社招（`feishu:bytedance:social`）、腾讯社招（`tencent:social`）、小红书社招（`xiaohongshu:social`）。只在画像的 `channels` 含 `social_entry` 或 `social` 时搜索；社招来源不按校招届别窗口判断；列表带经验字段的（国聘、腾讯），字段会写进 JD，但采集时不据此跳过，级别和年限都由筛选按 JD 判断（2026-12-03）。
 
 判定标准和上一份一样：**不登录、不过验证码、不破解签名或加密**，只用公开页面本身调用的接口。
 要登录、有反爬或返回鉴权错误的，一律不自动化。

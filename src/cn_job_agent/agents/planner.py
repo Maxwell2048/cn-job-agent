@@ -30,7 +30,6 @@ from ..collectors import SiteError
 from ..db.models import CampusProgram, Company, JobPosting
 from ..db.session import session_scope
 from . import postings
-from .screening import EXPERIENCE_SLACK, min_years
 
 # Titles the rules mode never keeps: internships (the job seeker has graduated). Seniority is not judged
 # from the title (2026-12-03): "高级" or "架构师" in a title can go with a JD that asks for 1-3 years, and a
@@ -199,23 +198,6 @@ def channel_allowed(channel, profile):
     return True
 
 
-def stated_years(label):
-    """A site's own experience field -> smallest number of years, 0 for none required, None if unclear.
-    "1-3年" -> 1, "三年以上工作经验" -> 3, "经验不限" / "应届毕业生" -> 0."""
-    label = (label or "").strip()
-    if not label:
-        return None
-    if re.search(r"不限|无经验|无需经验|应届", label):
-        return 0
-    return min_years(label if "经验" in label else f"{label}工作经验")
-
-
-def over_experience(label, profile):
-    """True when the site's own experience field asks for more than the profile's years plus the slack."""
-    years = stated_years(label)
-    return years is not None and years - int(profile.get("experience_years") or 0) > EXPERIENCE_SLACK
-
-
 def matched_keywords(title, keywords):
     """Keywords that occur in the title. Latin keywords must stand as whole words,
     so "RAG" does not match "storage" and "BI" does not match "mobile"."""
@@ -252,8 +234,7 @@ def run_rules(ws):
                 # The site's own category catches intern postings whose title does not say so (飞书招聘 lists them as 实习).
                 excluded = EXCLUDE_TITLE.search(row["title"]) or re.search(r"实习|intern", row.get("category") or "", re.I)
                 if (row["in_target_city"] and not row["already_saved"] and hits and not excluded
-                        and channel_allowed(row.get("channel", "campus"), ws.profile)
-                        and not over_experience(row.get("experience"), ws.profile)):
+                        and channel_allowed(row.get("channel", "campus"), ws.profile)):
                     ws.save_jobs(source["source"], [row["id"]], reason=f"规则：标题含岗位关键词 {'、'.join(hits)}")
     return [{"type": "rules", "keywords": keywords}]
 
@@ -291,9 +272,8 @@ SYSTEM_PROMPT = """你是求职搜索规划 Agent，替一位求职者在企业�
 3. 只保存同时满足以下条件的岗位：标题和求职者的目标岗位类型相关；in_target_city 为 true；already_saved 为 false。
    不保存实习岗，以及和目标岗位无关的岗位（如游戏策划、销售、硬件设计）。
    不要按标题里的"高级""资深""专家""架构师"等字样判断级别，级别和年限由后续的筛选 Agent 按 JD 原文判断。
-   每条结果的 channel 是 campus（校招）或 social（社招）。求职者接受社招时，社招岗位也可以保存，
-   结果里有 experience（网站标的经验要求）时，
-   跳过明显超过求职者经验 2 年以上的岗位；没有时，工作年限由后续的筛选 Agent 按 JD 原文判断。
+   每条结果的 channel 是 campus（校招）或 social（社招）。求职者接受社招时，社招岗位也可以保存。
+   结果里的 experience 是网站标的经验要求，只作参考，不要据此跳过岗位；工作年限由筛选 Agent 按 JD 原文判断。
 4. 用 save_jobs 一次保存同一网站的多个 id，并在 reason 里用一句话说明为什么相关。
 5. 每个网站都搜完后停止调用工具，用两三句话总结你搜了什么、保存了几个岗位。"""
 
