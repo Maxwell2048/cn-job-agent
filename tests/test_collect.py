@@ -58,7 +58,7 @@ def sites(pg_url):
         job("good", "goodco", 2, "AI全栈工程师", ["武汉"]),
         job("good", "goodco", 3, "Agent算法工程师", ["新加坡"]),          # wrong city
         job("good", "goodco", 4, "Agent开发实习生", ["深圳"]),            # internship
-        job("good", "goodco", 5, "资深Agent架构师", ["深圳"]),            # senior
+        job("good", "goodco", 5, "资深Agent架构师", ["深圳"]),            # senior title: kept, the JD decides
     ])
     late = FakeSite("late", "lateco", "晚公司", [job("late", "lateco", 9, "Agent开发工程师", ["深圳"])])
     return {"url": pg_url, "good": good, "late": late}
@@ -68,14 +68,14 @@ def test_rules_mode_keeps_relevant_jobs_in_target_cities(sites):
     collectors = {"good": sites["good"], "late": sites["late"]}
     outcome = collect(get_settings(), mode="rules", database_url=sites["url"], collectors=collectors)
     assert outcome.status == "done" and outcome.mode == "rules"
-    assert sorted(s["title"] for s in outcome.saved) == ["AI全栈工程师", "Agent开发工程师"]
+    assert sorted(s["title"] for s in outcome.saved) == ["AI全栈工程师", "Agent开发工程师", "资深Agent架构师"]
     assert sites["late"].searches == []            # ineligible cohort window: not searched
     with session_scope(sites["url"]) as s:
         rows = s.scalars(select(JobPosting).where(JobPosting.source == "good")).all()
-        assert {r.external_id for r in rows} == {"1", "2"}
+        assert {r.external_id for r in rows} == {"1", "2", "5"}
         assert all(r.company.key == "goodco" and r.channel == "campus" and r.status == "new" for r in rows)
         run = s.get(CollectionRun, outcome.run_id)
-        assert run.status == "done" and run.stats["saved"] == 2 and run.plan
+        assert run.status == "done" and run.stats["saved"] == 3 and run.plan
     again = collect(get_settings(), mode="rules", database_url=sites["url"], collectors=collectors)
     assert again.stats["saved"] == 0               # already saved postings are skipped
 
@@ -138,7 +138,7 @@ class BrokenModel(ScriptedChatModel):
 def test_auto_mode_falls_back_to_rules(sites):
     outcome = collect(get_settings(), mode="auto", database_url=sites["url"],
                       collectors={"good": sites["good"]}, chat_model=BrokenModel(script=[]))
-    assert outcome.mode == "rules" and outcome.status == "done" and len(outcome.saved) == 2
+    assert outcome.mode == "rules" and outcome.status == "done" and len(outcome.saved) == 3
     with session_scope(sites["url"]) as s:
         trace = s.get(CollectionRun, outcome.run_id).trace
         assert trace[0]["type"] == "fallback" and "tools not supported" in trace[0]["text"]

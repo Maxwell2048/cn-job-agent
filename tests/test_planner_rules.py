@@ -15,9 +15,11 @@ def test_broad_parts_of_keywords_are_not_searched_alone():
 
 
 @pytest.mark.parametrize("title, excluded", [
-    ("技术支持部负责人（储能）", True), ("技术支持培训主管", True), ("中级嵌入式软件开发工程师", True),
-    ("Agent开发实习生", True), ("Senior SDE", True),
+    ("Agent开发实习生", True), ("Data Intern", True),
     ("技术支持工程师", False), ("【2027】数据分析工程师-武汉", False), ("AI全栈开发工程师", False),
+    # Seniority is left to the JD (2026-12-03): these are kept and screened on the experience they ask for.
+    ("技术支持部负责人（储能）", False), ("中级嵌入式软件开发工程师", False), ("Senior SDE", False),
+    ("高级后端研发工程师-Flow", False), ("大模型应用架构师-Dev Infra", False),
 ])
 def test_title_exclusions(title, excluded):
     assert bool(EXCLUDE_TITLE.search(title)) is excluded

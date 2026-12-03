@@ -32,10 +32,10 @@ from ..db.session import session_scope
 from . import postings
 from .screening import EXPERIENCE_SLACK, min_years
 
-# Titles the rules mode never keeps: internships (the job seeker has graduated) and senior roles.
-# 中级 (mid-level) and team-lead words too: the profile looks for entry-level roles.
-EXCLUDE_TITLE = re.compile(r"实习|intern|专家|资深|高级|中级|总监|经理|主管|负责人|leader|lead\b|senior|principal|staff\b",
-                           re.I)
+# Titles the rules mode never keeps: internships (the job seeker has graduated). Seniority is not judged
+# from the title (2026-12-03): "高级" or "架构师" in a title can go with a JD that asks for 1-3 years, and a
+# plain title with one that asks for 5. The screening agent reads the experience the JD itself asks for.
+EXCLUDE_TITLE = re.compile(r"实习|intern", re.I)
 
 
 class Workspace:
@@ -289,9 +289,10 @@ SYSTEM_PROMPT = """你是求职搜索规划 Agent，替一位求职者在企业�
    channel 为 social 的是社招来源，不看届别，求职者只看校招时跳过它们。
 2. 对每个网站，用求职者目标岗位的关键词搜索（中文和英文各试，例如 "Agent"、"智能体"、"大模型应用"、"全栈"、"数据分析"、"技术支持"）。
 3. 只保存同时满足以下条件的岗位：标题和求职者的目标岗位类型相关；in_target_city 为 true；already_saved 为 false。
-   不保存实习岗、资深/专家/经理/负责人岗，以及和目标岗位无关的岗位（如游戏策划、销售、硬件设计）。
+   不保存实习岗，以及和目标岗位无关的岗位（如游戏策划、销售、硬件设计）。
+   不要按标题里的"高级""资深""专家""架构师"等字样判断级别，级别和年限由后续的筛选 Agent 按 JD 原文判断。
    每条结果的 channel 是 campus（校招）或 social（社招）。求职者接受社招时，社招岗位也可以保存，
-   但优先选标题看起来面向应届生或初级的。结果里有 experience（网站标的经验要求）时，
+   结果里有 experience（网站标的经验要求）时，
    跳过明显超过求职者经验 2 年以上的岗位；没有时，工作年限由后续的筛选 Agent 按 JD 原文判断。
 4. 用 save_jobs 一次保存同一网站的多个 id，并在 reason 里用一句话说明为什么相关。
 5. 每个网站都搜完后停止调用工具，用两三句话总结你搜了什么、保存了几个岗位。"""
