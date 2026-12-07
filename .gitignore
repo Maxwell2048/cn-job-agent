@@ -27,3 +27,8 @@ frontend/dist/
 # Local editor/agent tooling
 .claude/
 frontend/*.tsbuildinfo
+
+# Installer build output and the downloaded Inno Setup translation
+/build/
+installer/ChineseSimplified.isl
+installer/version.h

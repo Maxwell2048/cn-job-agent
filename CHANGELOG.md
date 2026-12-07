@@ -2,6 +2,22 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.1.0] - 2026-12-07
+
+真正的 Windows 安装程序：下载一个 `setup.exe`，按向导安装，从开始菜单打开，像普通软件一样使用。
+
+### 新增
+
+- **安装程序 `cn-job-agent-1.1.0-setup.exe`**（Inno Setup）：中文向导，装在当前用户目录、不需要管理员权限；开始菜单和桌面快捷方式、经历库文件夹入口；在「设置 › 应用」里可以卸载。安装时初始化内置数据库。升级直接运行新版安装程序，数据保留；卸载时询问是否删除数据，默认保留。
+- **全部内置**：Python 3.12 和全部依赖、PostgreSQL 16 + pgvector（conda-forge）、E5 向量模型、网页界面。不再需要 Python、Docker、命令行或联网下载。内置数据库只监听 127.0.0.1，端口自动避开已占用的。
+- **桌面程序 `CNJobAgent.exe`**：先显示启动画面，再启动数据库和服务，在独立的程序窗口里打开界面（Edge 应用模式，没有地址栏和标签页）；关掉窗口即退出，数据库一起停下。重复打开只会再开一个窗口；出错时弹窗说明并给出日志位置（`state\app.log`）。
+- `cn-agent bundle init|start|stop|status`：安装版内置数据库的初始化、启动和停止。
+- 发布流水线改为：在 Windows 上组装运行环境、编译程序、建库起服务做冒烟测试、打包；再在干净的 Windows 上静默安装、检查、卸载（确认数据保留），全部通过后才发布。
+
+### 移除
+
+- 1.0.0 的 zip 包、`install.bat`、`launcher.bat`、`start.bat` 和 PowerShell 启动器。它们依赖本机的 Python、Docker 和命令行环境，在不同电脑上不可靠。源码方式仍然可以用 Docker 运行数据库。
+
 ## [1.0.0] - 2026-12-07
 
 第一个安装包版本：下载、双击安装、在网页上点选完成设置，不用手改配置文件。
@@ -30,4 +46,5 @@
 - 对 JD 的每条要求在经历库里检索原文证据，程序逐字校验；拿不准的停在检查点等人决定。
 - 根据匹配结果生成中文简历、打招呼语和面试准备；定时采集和简报；React 网页界面和在线演示。
 
+[1.1.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.0.0

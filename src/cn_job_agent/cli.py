@@ -445,6 +445,11 @@ def cmd_embedder(args, settings):
     return 0
 
 
+def cmd_bundle(args, settings):
+    from . import bundle
+    return bundle.main([args.action])
+
+
 def cmd_setup(args, settings):
     for step in (cmd_db_upgrade, cmd_seed, cmd_profile, cmd_index):
         if step is cmd_profile and not Path(settings.profile_file).is_file():
@@ -592,6 +597,9 @@ def build_parser():
     companies.set_defaults(func=cmd_companies)
     sub.add_parser("setup", help="迁移、导入种子和画像、入库经历").set_defaults(func=cmd_setup)
     sub.add_parser("embedder", help="下载向量模型到本机缓存（安装时用，只需一次）").set_defaults(func=cmd_embedder)
+    bundle = sub.add_parser("bundle", help="安装版：内置数据库的初始化、启动和停止")
+    bundle.add_argument("action", choices=["init", "start", "stop", "status"])
+    bundle.set_defaults(func=cmd_bundle)
     mat = sub.add_parser("materials", help="材料 Agent：为一次已完成的运行生成中文简历和打招呼语")
     mat.add_argument("run_id")
     mat.set_defaults(func=cmd_materials)

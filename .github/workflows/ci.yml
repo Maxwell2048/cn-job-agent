@@ -44,7 +44,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e ".[test]" pyflakes
       - name: Lint
-        run: python -m pyflakes src/cn_job_agent/agents src/cn_job_agent/api src/cn_job_agent/collectors src/cn_job_agent/rag src/cn_job_agent/llm.py src/cn_job_agent/cli.py src/cn_job_agent/ui_settings.py src/cn_job_agent/setup_steps.py src/cn_job_agent/config.py scripts tests
+        run: python -m pyflakes src/cn_job_agent/agents src/cn_job_agent/api src/cn_job_agent/collectors src/cn_job_agent/rag src/cn_job_agent/llm.py src/cn_job_agent/cli.py src/cn_job_agent/ui_settings.py src/cn_job_agent/setup_steps.py src/cn_job_agent/config.py src/cn_job_agent/bundle.py src/cn_job_agent/desktop.py installer tests
       - name: Tests
         run: python -m pytest -q -p no:warnings
 

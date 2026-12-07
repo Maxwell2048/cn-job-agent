@@ -92,7 +92,12 @@ def status(settings) -> dict:
             revision = None
     head = head_revision()
     if not db_ok:
-        checks["database"] = _check(False, "数据库", f"{message}。确认 Docker Desktop 已启动，再运行启动器。")
+        from . import bundle
+        if bundle.is_bundled():
+            hint = "内置数据库没有启动：关掉程序窗口后重新打开「国内求职 Agent」。"
+        else:
+            hint = "确认 Docker Desktop 已启动，再运行 docker compose up -d db。"
+        checks["database"] = _check(False, "数据库", f"{message}。{hint}")
     else:
         checks["database"] = _check(revision == head, "数据库",
                                     message if revision == head else f"{message}；需要升级到 {head}", "migrate")
@@ -139,5 +144,11 @@ def version() -> str:
     from importlib.metadata import version as package_version
     try:
         return package_version("cn-job-agent")
-    except PackageNotFoundError:  # pragma: no cover - running from a source tree without install
-        return "dev"
+    except PackageNotFoundError:  # the installed version runs from src/ without package metadata
+        import re
+        try:
+            text = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        except OSError:
+            return "dev"
+        match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+        return match.group(1) if match else "dev"
