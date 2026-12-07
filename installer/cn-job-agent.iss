@@ -118,6 +118,9 @@ begin
         SuppressibleMsgBox(FmtMessage(CustomMessage('InitFailed'), [ExpandConstant('{app}\state\install.log')]),
                            mbInformation, MB_OK, IDOK);
       end;
+      { The program starts the database itself; nothing keeps running after setup. }
+      Exec(ExpandConstant('{app}\runtime\cn-agent.cmd'), 'bundle stop', ExpandConstant('{app}'),
+           SW_HIDE, ewWaitUntilTerminated, ResultCode);
     finally
       WizardForm.ProgressGauge.Style := npbstNormal;
     end;

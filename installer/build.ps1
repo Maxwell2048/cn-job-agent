@@ -169,5 +169,5 @@ if (-not (Test-Path $isl)) {
 Check $LASTEXITCODE 'ISCC'
 $setupExe = Join-Path $Out "cn-job-agent-$Version-setup.exe"
 $hash = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLower()
-"$hash  $(Split-Path $setupExe -Leaf)" | Set-Content "$setupExe.sha256" -Encoding ascii
+[IO.File]::WriteAllText("$setupExe.sha256", "$hash  $(Split-Path $setupExe -Leaf)`n")
 '{0}  {1:N0} MB' -f $setupExe, ((Get-Item $setupExe).Length / 1MB)

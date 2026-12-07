@@ -35,7 +35,6 @@ ENV_FILE = PROJECT_ROOT / ".env"
 USER = "cn_agent"
 DATABASE = "cn_job_agent"
 PORTS = range(5434, 5450)          # 5433 is the Docker setup's port; stay clear of it
-WEB_PORT = 8100
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -196,26 +195,42 @@ def parse_netstat(text: str, port: int) -> list[int]:
     return pids
 
 
+def app_server():
+    """(pid, port) of this install's running desktop app, from the lock file it writes; else None.
+    Only that process is ever stopped, never another program that happens to use the port."""
+    import json
+    try:
+        lock = json.loads((PROJECT_ROOT / "state" / "app.json").read_text(encoding="utf-8"))
+        pid, port = int(lock["pid"]), int(lock["port"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (pid, port) if pid in listening_pids(port) else None
+
+
 def stop_web():
-    for pid in listening_pids(WEB_PORT):
-        log(f"停止网页服务（进程 {pid}）")
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+    found = app_server()
+    if found:
+        log(f"停止网页服务（进程 {found[0]}）")
+        subprocess.run(["taskkill", "/PID", str(found[0]), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+    (PROJECT_ROOT / "state" / "app.json").unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- commands
 def experiences_folder():
+    """The experiences folder with a short guide and the template (setup.exe creates the empty folder)."""
     folder = PROJECT_ROOT / "experiences"
-    if folder.is_dir():
-        return
-    folder.mkdir()
-    (folder / "说明.txt").write_text(
-        "把你的项目、实习、课程作业写成 Markdown 文件（.md）放在这个文件夹，一个项目一个文件。\n"
-        "写法参考同目录的 写法模板.txt，以及安装目录 demo\\experiences\\ 里的虚构示例。\n"
-        "放好后在网页「设置」页点「重新入库」。这个文件夹只在你的电脑上，不会上传。\n", encoding="utf-8-sig")
+    folder.mkdir(exist_ok=True)
+    guide = folder / "说明.txt"
+    if not guide.exists():
+        guide.write_text(
+            "把你的项目、实习、课程作业写成 Markdown 文件（.md）放在这个文件夹，一个项目一个文件。\n"
+            "写法参考同目录的 写法模板.txt，以及安装目录 demo\\experiences\\ 里的虚构示例。\n"
+            "放好后在网页「设置」页点「重新入库」。这个文件夹只在你的电脑上，不会上传。\n", encoding="utf-8-sig")
+        log("已在经历库文件夹放入说明")
     template = PROJECT_ROOT / "vendor" / "job_rag" / "project_template.md"
-    if template.is_file():
-        (folder / "写法模板.txt").write_text(template.read_text(encoding="utf-8"), encoding="utf-8-sig")
-    log("已建经历库文件夹 experiences\\")
+    target = folder / "写法模板.txt"
+    if template.is_file() and not target.exists():
+        target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8-sig")
 
 
 def init():
@@ -240,7 +255,8 @@ def status():
     print(f"内置运行环境：{'是' if is_bundled() else '否'}")
     print(f"数据库目录：{PG_DATA}（{'已初始化' if PG_DATA.joinpath('PG_VERSION').is_file() else '未初始化'}）")
     print(f"数据库：{'运行中' if running() else '未运行'}，端口 {db_port(values)}")
-    print(f"网页服务：{'运行中' if listening_pids(WEB_PORT) else '未运行'}（端口 {WEB_PORT}）")
+    found = app_server()
+    print(f"程序：{f'运行中（进程 {found[0]}，端口 {found[1]}）' if found else '未运行'}")
 
 
 def main(argv=None):

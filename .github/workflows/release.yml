@@ -72,14 +72,16 @@ jobs:
         shell: pwsh
         run: |
           $exe = Get-ChildItem *-setup.exe | Select-Object -First 1
-          $p = Start-Process $exe.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon', '/LOG=setup.log' -Wait -PassThru
+          # Wait for setup itself: Start-Process -Wait would also wait for anything setup started.
+          $p = Start-Process $exe.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon', '/LOG=setup.log' -PassThru
+          $p.WaitForExit()
           Get-Content setup.log -Tail 20
           if ($p.ExitCode) { throw "setup exit code $($p.ExitCode)" }
       - name: Check the installed program
         shell: pwsh
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\CNJobAgent'
-          foreach ($f in 'CNJobAgent.exe', 'runtime\pythonw.exe', 'runtime\Library\bin\pg_ctl.exe', 'frontend\dist\index.html', 'models\hub', '.env', 'pgdata\PG_VERSION', 'experiences', 'unins000.exe') {
+          foreach ($f in 'CNJobAgent.exe', 'runtime\pythonw.exe', 'runtime\Library\bin\pg_ctl.exe', 'frontend\dist\index.html', 'models\hub', '.env', 'pgdata\PG_VERSION', 'experiences\说明.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
           }
           $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\国内求职 Agent\国内求职 Agent.lnk'
@@ -88,6 +90,9 @@ jobs:
           & (Join-Path $app 'runtime\python.exe') -c "import tkinter, cn_job_agent.desktop as d; print('desktop ok', d.edge_path())"
           if ($LASTEXITCODE) { throw 'desktop module failed to import' }
           $cmd = Join-Path $app 'runtime\cn-agent.cmd'
+          $after = & $cmd bundle status
+          $after
+          if (-not ($after -match '数据库：未运行')) { throw 'setup left the database running' }
           & $cmd bundle start
           $server = Start-Process $cmd -ArgumentList 'serve', '--port', '8199' -WorkingDirectory $app -PassThru -WindowStyle Hidden
           $setup = $null
@@ -108,7 +113,8 @@ jobs:
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\CNJobAgent'
           Start-Sleep -Seconds 3
-          $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+          $p.WaitForExit()
           if ($p.ExitCode) { throw "uninstall exit code $($p.ExitCode)" }
           Start-Sleep -Seconds 5
           if (Test-Path (Join-Path $app 'runtime')) { throw 'program files left behind' }
