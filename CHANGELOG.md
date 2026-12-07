@@ -18,7 +18,9 @@
 
 - 1.0.0 的 zip 包、`install.bat`、`launcher.bat`、`start.bat` 和 PowerShell 启动器。它们依赖本机的 Python、Docker 和命令行环境，在不同电脑上不可靠。源码方式仍然可以用 Docker 运行数据库。
 
-## [1.0.0] - 2026-12-07
+## 1.0.0 - 2026-12-07 [已撤回]
+
+> 这个版本的 zip 包依赖本机的 Python、Docker 和命令行环境，在很多电脑上装不上，已撤回并删除下载。请使用 1.1.0 及以后的安装程序。下面的记录只为说明历史。
 
 第一个安装包版本：下载、双击安装、在网页上点选完成设置，不用手改配置文件。
 
@@ -47,4 +49,3 @@
 - 根据匹配结果生成中文简历、打招呼语和面试准备；定时采集和简报；React 网页界面和在线演示。
 
 [1.1.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.1.0
-[1.0.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.0.0
