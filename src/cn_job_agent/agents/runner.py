@@ -47,6 +47,13 @@ class Toolkit:
                 self._built[name] = build()
             return self._built[name]
 
+    def reset_models(self):
+        """Forget the built model clients, so the next use picks up a changed model choice.
+        Runs already in progress keep the client they hold."""
+        with self._lock:
+            for name in ("llm", "review_llm", "matcher"):
+                self._built.pop(name, None)
+
     def get_jd_parser(self):
         return bridge.load(self.settings.job_rag_home, "jd_parser")
 

@@ -9,6 +9,7 @@ localhost and never returns the model API key.
 """
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
 from .. import llm as llm_module
+from .. import setup_steps, ui_settings
 from ..agents import postings as postings_module
 from ..agents import runner
 from ..agents.graph import build_graph
@@ -43,6 +45,18 @@ class NewPosting(BaseModel):
 class RunOptions(BaseModel):
     force: bool = False
     auto_approve: bool = False
+
+
+class ModelChoice(BaseModel):
+    provider: str
+    model: str = ""
+    base_url: str = ""
+    api_key: str = ""
+
+
+class FolderBody(BaseModel):
+    path: str = Field(min_length=1)
+    create: bool = False
 
 
 class ResumeBody(BaseModel):
@@ -92,7 +106,7 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
         yield
         manager.shutdown()
 
-    app = FastAPI(title="cn-job-agent", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="cn-job-agent", version=setup_steps.version(), lifespan=lifespan)
     app.state.manager = manager
 
     # ---------------------------------------------------------------- overview
@@ -143,12 +157,108 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
 
     @app.get("/api/model")
     def model():
+        return current_model()
+
+    # ---------------------------------------------------------------- setup: model choice, checks, first-run steps
+    def current_model():
         try:
             resolved = llm_module.resolve(settings)
         except Exception as exc:  # noqa: BLE001 - shown in the UI
             return {"ok": False, "provider": settings.llm_provider, "error": str(exc)}
         return {"ok": True, "provider": resolved.provider, "label": resolved.label, "model": resolved.model,
                 "host": resolved.host, "cloud": resolved.cloud, "privacy": resolved.privacy_note()}
+
+    @app.get("/api/model/options")
+    def model_options():
+        saved = ui_settings.load(settings.state_dir)
+        providers = []
+        for key, p in llm_module.PROVIDERS.items():
+            has_key = bool(saved.get("llm_api_key")) if saved.get("llm_provider") == key else False
+            if not has_key and (settings.llm_provider or "").strip().lower() == key:
+                has_key = settings.llm_api_key is not None or any(os.environ.get(n) for n in p.key_env)
+            providers.append({"key": key, "label": p.label, "base_url": p.base_url, "has_key": has_key})
+        return {"current": current_model(), "providers": providers, "local": ui_settings.discover(settings),
+                "saved": {k: v for k, v in saved.items() if k != "llm_api_key"},
+                "env_locked": ui_settings.env_locked()}
+
+    @app.put("/api/model")
+    def set_model(body: ModelChoice):
+        if ui_settings.env_locked():
+            raise HTTPException(409, "这次启动用环境变量 CN_LLM_PROVIDER 指定了模型，不能在网页上改；去掉它再启动")
+        provider = body.provider.strip().lower()
+        if provider == llm_module.LOCAL:
+            if not body.base_url or not body.model:
+                raise HTTPException(422, "选一个正在运行的本机模型")
+            if not ui_settings.is_loopback(ui_settings.normalize(body.base_url)):
+                raise HTTPException(422, "本机模型地址必须是 http://127.0.0.1:端口")
+            changes = {"llm_provider": "local", "local_base_url": ui_settings.normalize(body.base_url),
+                       "local_model": body.model}
+        elif provider in llm_module.PROVIDERS:
+            if not body.model.strip():
+                raise HTTPException(422, "填写模型名（以服务商文档为准）")
+            changes = {"llm_provider": provider, "llm_model": body.model.strip(),
+                       "llm_base_url": body.base_url.strip()}
+            if body.api_key.strip():
+                changes["llm_api_key"] = body.api_key.strip()
+        else:
+            raise HTTPException(422, f"未知的模型服务：{provider}")
+        # Try the choice on a copy first; save only what resolves.
+        trial = ui_settings.apply(settings.model_copy(), {**ui_settings.load(settings.state_dir), **changes})
+        if provider != llm_module.LOCAL and "llm_api_key" not in changes and trial.llm_api_key is None:
+            trial.llm_api_key = settings.llm_api_key if settings.llm_provider == provider else None
+        try:
+            llm_module.resolve(trial)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(422, str(exc)) from exc
+        if provider != llm_module.LOCAL and "llm_api_key" not in changes and trial.llm_api_key is not None:
+            changes["llm_api_key"] = trial.llm_api_key.get_secret_value()
+        ui_settings.save(settings.state_dir, changes)
+        for field in ("llm_provider", "llm_model", "llm_base_url", "llm_api_key", "llm_config"):
+            setattr(settings, field, getattr(trial, field))
+        toolkit.reset_models()
+        return current_model()
+
+    @app.post("/api/model/test")
+    def test_model():
+        try:
+            result = llm_module.ping(settings)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(422, str(exc)) from exc
+        return {name: {"ok": ok, "detail": detail} for name, (ok, detail) in result.items()}
+
+    @app.get("/api/setup")
+    def setup_status():
+        return setup_steps.status(settings)
+
+    @app.put("/api/setup/experiences")
+    def set_experiences(body: FolderBody):
+        folder = Path(body.path.strip().strip('"')).expanduser()
+        if not folder.is_absolute():
+            raise HTTPException(422, "请填完整路径，例如 D:\求职\经历库")
+        if body.create:
+            folder.mkdir(parents=True, exist_ok=True)
+        if not folder.is_dir():
+            raise HTTPException(422, f"文件夹不存在：{folder}")
+        ui_settings.save(settings.state_dir, {"experiences_dir": str(folder)})
+        settings.experiences_dir = folder
+        return setup_steps.status(settings)
+
+    @app.post("/api/setup/{step}")
+    def run_setup_step(step: str):
+        try:
+            if step == "migrate":
+                setup_steps.migrate(settings)
+            elif step == "seed":
+                setup_steps.seed(settings)
+            elif step == "index":
+                setup_steps.index(settings, download=True)
+            else:
+                raise HTTPException(404, f"没有这个步骤：{step}")
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001 - shown on the setup page
+            raise HTTPException(422, f"{exc.__class__.__name__}: {exc}") from exc
+        return setup_steps.status(settings)
 
     @app.get("/api/insights")
     def insights():

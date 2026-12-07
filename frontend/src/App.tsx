@@ -12,6 +12,7 @@ import Collections from "./pages/Collections";
 import CollectionDetail from "./pages/CollectionDetail";
 import Companies from "./pages/Companies";
 import Profile from "./pages/Profile";
+import Setup from "./pages/Setup";
 import { Empty } from "./components";
 
 const NAV = [
@@ -21,6 +22,7 @@ const NAV = [
   { to: "/collections", label: "采集" },
   { to: "/companies", label: "企业校招" },
   { to: "/profile", label: "画像" },
+  { to: "/setup", label: "设置" },
 ];
 
 export default function App() {
@@ -72,6 +74,7 @@ export default function App() {
           <Route path="/collections/:id" element={<CollectionDetail />} />
           <Route path="/companies" element={<Companies />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/setup" element={<Setup />} />
           <Route path="*" element={<Empty>没有这个页面</Empty>} />
         </Routes>
       </main>

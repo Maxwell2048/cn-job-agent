@@ -12,6 +12,9 @@ dist/
 profile.local.yaml
 state/
 outputs/
+# A release's own experiences library and the vendored RAG core (added by the release build)
+/experiences/
+/vendor/
 
 # Editors
 .vscode/

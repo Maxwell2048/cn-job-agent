@@ -27,3 +27,28 @@
 .first-run { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 18px 20px; }
 .first-run p { margin: 4px 0 0; color: var(--muted); max-width: 640px; }
+
+/* Setup page (pages/Setup.tsx): the readiness list, the model chooser. */
+.setup-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.setup-checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setup-checks li:last-child { border-bottom: 0; }
+.setup-mark { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+  font-weight: 700; color: #fff; background: var(--good, #2f7d4f); }
+.setup-checks li.todo .setup-mark { background: var(--warn, #b7791f); }
+.setup-check-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.setup-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 10px;
+  align-self: flex-start; }
+.setup-tabs button { border: 0; background: transparent; padding: 5px 14px; border-radius: 7px; }
+.setup-tabs button.active { background: var(--surface-2, var(--surface)); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border); }
+.setup-local { display: flex; flex-direction: column; gap: 10px; }
+.setup-endpoint { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 0;
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.setup-endpoint legend { padding: 0 6px; color: var(--muted); }
+.setup-endpoint .mono { overflow-wrap: anywhere; }
+.setup-wide { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .setup-checks li { grid-template-columns: 22px minmax(0, 1fr); }
+  .setup-checks li > :last-child:not(.setup-check-text) { grid-column: 2; justify-self: start; }
+}

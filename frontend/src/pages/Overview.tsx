@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { api } from "../api";
+import { STATIC_DEMO, api } from "../api";
 import { useData } from "../hooks";
 import { Badge, Card, Empty, ErrorBox, Loading, Score } from "../components";
 import { CATEGORY, RUN_STATUS, VERDICT, formatTime, label } from "../labels";
@@ -11,6 +11,9 @@ export default function Overview() {
   const overview = useData(() => api.overview());
   const model = useData(() => api.model());
   const insights = useData(() => api.insights());
+  const setup = useData(() => (STATIC_DEMO ? Promise.resolve(null) : api.setup().catch(() => null)));
+  const todo = setup.data && !setup.data.ready
+    ? Object.values(setup.data.checks).filter((c) => !c.ok && c.action !== "profile") : [];
   const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
 
@@ -18,7 +21,16 @@ export default function Overview() {
   const o = overview.data;
   return (
     <div className="stack" style={{ gap: 56 }}>
-      {o && !o.profile && (
+      {todo.length > 0 && (
+        <div className="first-run">
+          <div>
+            <strong>还有 {todo.length} 项设置没完成</strong>
+            <p>{todo.map((c) => c.title).join("、")}。在「设置」页可以逐项处理，不需要打开命令行。</p>
+          </div>
+          <Link className="button primary" to="/setup">去设置</Link>
+        </div>
+      )}
+      {o && !o.profile && todo.length === 0 && (
         <div className="first-run">
           <div>
             <strong>第一次使用：先设置求职画像</strong>

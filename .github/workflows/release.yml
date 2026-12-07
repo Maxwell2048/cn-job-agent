@@ -1,0 +1,123 @@
+name: Release
+
+# Push a tag like v1.0.0 to build, test-install and publish the Windows release.
+# Run it by hand (Actions > Release > Run workflow) to build and test-install without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the release zip
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Maxwell2048/job-application-assistant
+          path: _core
+      - name: Version must match the tag
+        id: meta
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match pyproject version $version"; exit 1
+          fi
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the web UI
+        working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+      - name: Assemble the zip
+        run: python3 scripts/build_release.py --core _core --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  test-install:
+    name: Test-install on Windows
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify the checksum and unpack
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem *.zip | Select-Object -First 1
+          $expected = (Get-Content "$($zip.Name).sha256").Split(' ')[0]
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'checksum mismatch' }
+          Expand-Archive $zip -DestinationPath C:\rel
+      - name: Run the installer (no Docker on hosted runners)
+        shell: cmd
+        run: |
+          cd /d C:\rel\cn-job-agent-${{ needs.build.outputs.version }}
+          call install.bat -SkipDocker -SkipEmbedder -NoLaunch -Unattended || (type state\install.log & exit /b 1)
+      - name: Smoke test the installed app
+        shell: pwsh
+        working-directory: C:\rel\cn-job-agent-${{ needs.build.outputs.version }}
+        run: |
+          .\.venv\Scripts\cn-agent.exe --help | Out-Null
+          if ($LASTEXITCODE) { throw 'cn-agent failed' }
+          $check = @'
+          from cn_job_agent.config import VENDORED_RAG, get_settings
+          from cn_job_agent.rag import bridge
+          from cn_job_agent import setup_steps
+          s = get_settings()
+          assert s.job_rag_home == VENDORED_RAG, s.job_rag_home
+          assert bridge.search_module(s.job_rag_home).MODEL
+          for name in ("local_llm", "jd_parser", "evidence_matcher", "langchain_client"):
+              bridge.load(s.job_rag_home, name)
+          print("version", setup_steps.version(), "experiences", s.experiences)
+          '@
+          .\.venv\Scripts\python.exe -c $check
+          if ($LASTEXITCODE) { throw 'import check failed' }
+          if (-not (Test-Path .env) -or -not (Select-String -Path .env -Pattern '^POSTGRES_PASSWORD=(?!change-me)')) { throw '.env not generated' }
+          if (-not (Test-Path experiences)) { throw 'experiences folder missing' }
+          if (-not (Test-Path frontend\dist\index.html)) { throw 'web UI missing' }
+
+  publish:
+    name: Publish the GitHub release
+    needs: [build, test-install]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version=${{ needs.build.outputs.version }}
+          awk -v v="$version" 'index($0, "## [" v "]") == 1 {on=1; next} index($0, "## [") == 1 {on=0} on' CHANGELOG.md > notes.md
+          cat docs/release-notes-footer.md >> notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 \
+            --title "国内求职 Agent $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

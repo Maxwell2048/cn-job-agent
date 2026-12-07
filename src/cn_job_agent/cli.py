@@ -409,7 +409,7 @@ def cmd_llm_check(args, settings):
     from . import llm
     try:
         resolved = llm.resolve(settings)
-        adapter = llm.build_json_llm(settings, resolved)
+        llm.build_json_llm(settings, resolved)
     except Exception as exc:  # noqa: BLE001
         _out(f"模型不可用（CN_LLM_PROVIDER={settings.llm_provider}）：{exc}")
         return 1
@@ -418,30 +418,11 @@ def cmd_llm_check(args, settings):
     if not args.ping:
         _out("加 --ping 发一个最小请求，确认 JSON 输出和工具调用是否可用")
         return 0
-    code = 0
-    try:
-        data = adapter.generate_json("ping", "只输出 JSON。", {"say": "ok"},
-                                     {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}},
-                                     timeout_seconds=60)
-        _out(f"JSON 输出：可用（{data}）")
-    except Exception as exc:  # noqa: BLE001
-        _out(f"JSON 输出：失败（{exc}）")
-        code = 1
-    try:
-        from langchain_core.tools import tool
-
-        @tool
-        def echo(text: str) -> str:
-            """Echo the given text back."""
-            return text
-
-        reply = llm.build_chat_model(settings, resolved).bind_tools([echo]).invoke(
-            "调用 echo 工具，参数 text 为 ok。")
-        _out("工具调用：可用，搜索规划可以用 Agent 模式" if reply.tool_calls
-             else "工具调用：模型没有发起工具调用，collect 的 auto 模式会改用规则")
-    except Exception as exc:  # noqa: BLE001
-        _out(f"工具调用：失败（{exc.__class__.__name__}: {str(exc)[:200]}），collect 的 auto 模式会改用规则")
-    return code
+    result = llm.ping(settings, resolved)
+    ok, detail = result["json"]
+    _out(f"JSON 输出：{detail}")
+    _out(f"工具调用：{result['tools'][1]}")
+    return 0 if ok else 1
 
 
 def cmd_llm_providers(args, settings):
@@ -451,6 +432,16 @@ def cmd_llm_providers(args, settings):
     for p in llm.PROVIDERS.values():
         keys = "、".join(("CN_LLM_API_KEY",) + p.key_env)
         _out(f"{p.key:<18} {p.label}  {p.base_url or '需要 CN_LLM_BASE_URL'}  密钥：{keys}")
+    return 0
+
+
+def cmd_embedder(args, settings):
+    from . import setup_steps
+    if setup_steps.embedder_cached(setup_steps.bridge_model(settings)):
+        _out("向量模型已在本机缓存，不用再下载。")
+        return 0
+    _out("下载向量模型（约 470 MB，只需一次）……")
+    _out(f"向量模型已就绪：{setup_steps.download_embedder(settings)}")
     return 0
 
 
@@ -600,6 +591,7 @@ def build_parser():
     companies.add_argument("--all", action="store_true", help="也列出不符合和城市不匹配的项目")
     companies.set_defaults(func=cmd_companies)
     sub.add_parser("setup", help="迁移、导入种子和画像、入库经历").set_defaults(func=cmd_setup)
+    sub.add_parser("embedder", help="下载向量模型到本机缓存（安装时用，只需一次）").set_defaults(func=cmd_embedder)
     mat = sub.add_parser("materials", help="材料 Agent：为一次已完成的运行生成中文简历和打招呼语")
     mat.add_argument("run_id")
     mat.set_defaults(func=cmd_materials)

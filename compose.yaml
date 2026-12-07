@@ -1,6 +1,9 @@
 # PostgreSQL 17 with the pgvector extension.
 #   docker compose up -d db
 # Bound to localhost only; the password comes from .env.
+# A fixed project name keeps the same database volume when a new release is unpacked
+# into another folder.
+name: cn_job_agent
 services:
   db:
     image: pgvector/pgvector:pg17

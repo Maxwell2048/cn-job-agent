@@ -178,3 +178,56 @@ def test_profile_setup_rejects_incomplete_forms(client, change, message):
             **change}
     response = client.put("/api/profile", json=form)
     assert response.status_code == 422 and message in response.json()["detail"]
+
+
+# ---------------------------------------------------------------- setup page: model choice and first-run checks
+@pytest.fixture
+def setup_client(world, tmp_path, monkeypatch):
+    from cn_job_agent import ui_settings
+    monkeypatch.delenv("CN_LLM_PROVIDER", raising=False)
+    monkeypatch.setattr(ui_settings, "COMMON_PORTS", ())
+    settings = get_settings().model_copy(update={"state_dir": tmp_path / "state", "database_url": world["url"],
+                                                 "llm_config": None})
+    kit = FakeToolkit(world["url"], FakeLLM(), world["embedder"], world["outputs"])
+    app = create_app(settings, toolkit=kit, checkpointer_factory=lambda: nullcontext(InMemorySaver()),
+                     serve_frontend=False)
+    with TestClient(app) as c:
+        c.settings = settings
+        yield c
+
+
+def test_setup_page_switches_to_a_detected_local_model(setup_client, job_rag_home):
+    import threading
+    from http.server import HTTPServer
+
+    from .test_ui_settings import Models
+    setup_client.settings.job_rag_home = job_rag_home
+    httpd = HTTPServer(("127.0.0.1", 0), Models)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}/v1"
+    try:
+        r = setup_client.put("/api/model", json={"provider": "local", "base_url": base, "model": "demo-35b"})
+        assert r.status_code == 200, r.text
+        assert setup_client.get("/api/model").json()["model"] == "demo-35b"
+        options = setup_client.get("/api/model/options").json()
+        assert {"base_url": base, "models": [{"id": "demo-35b", "loaded": True},
+                                             {"id": "demo-small", "loaded": False}]} in options["local"]
+        assert options["saved"]["local_model"] == "demo-35b" and not options["env_locked"]
+    finally:
+        httpd.shutdown()
+
+
+def test_setup_page_rejects_unsafe_or_unknown_models(setup_client):
+    remote = setup_client.put("/api/model", json={"provider": "local", "base_url": "http://10.1.2.3:8080/v1",
+                                                  "model": "x"})
+    assert remote.status_code == 422
+    assert setup_client.put("/api/model", json={"provider": "nope", "model": "x"}).status_code == 422
+    options = setup_client.get("/api/model/options").json()
+    assert "api_key" not in options["saved"]
+
+
+def test_setup_status_lists_every_check(setup_client):
+    body = setup_client.get("/api/setup").json()
+    assert set(body["checks"]) == {"database", "rag_core", "embedder", "experiences", "model", "seed", "profile"}
+    assert body["checks"]["database"]["ok"] and body["checks"]["seed"]["ok"] and body["checks"]["profile"]["ok"]
+    assert all({"ok", "title", "detail", "action"} <= set(c) for c in body["checks"].values())

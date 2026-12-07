@@ -1,4 +1,9 @@
 import hashlib
+import os
+import tempfile
+
+# The setup page saves choices in <state>/settings.json; tests must never read the developer's own.
+os.environ.setdefault("CN_STATE_DIR", tempfile.mkdtemp(prefix="cn-agent-test-state-"))
 
 import numpy as np
 import pytest

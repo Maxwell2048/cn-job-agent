@@ -2,10 +2,16 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# A release ships the RAG core (job-application-assistant's retrieval and model adapters) here.
+VENDORED_RAG = PROJECT_ROOT / "vendor" / "job_rag"
+
+
+def default_rag_home() -> Path:
+    return VENDORED_RAG if (VENDORED_RAG / "search_experience.py").is_file() else Path("E:/CV/job_rag_starter")
 
 
 class Settings(BaseSettings):
@@ -13,7 +19,7 @@ class Settings(BaseSettings):
                                       env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+psycopg://cn_agent:change-me@127.0.0.1:5433/cn_job_agent"
-    job_rag_home: Path = Path("E:/CV/job_rag_starter")
+    job_rag_home: Path = Field(default_factory=default_rag_home)
     experiences_dir: Path | None = None
     profile_path: Path = Path("profile.local.yaml")
     seed_path: Path = PROJECT_ROOT / "data" / "seed" / "campus_2027.yaml"
@@ -53,7 +59,10 @@ class Settings(BaseSettings):
 
     @property
     def experiences(self) -> Path:
-        return self.experiences_dir or self.job_rag_home / "experiences"
+        if self.experiences_dir:
+            return self.experiences_dir
+        own = PROJECT_ROOT / "experiences"           # a release keeps the user's library here
+        return own if own.is_dir() or Path(self.job_rag_home) == VENDORED_RAG else self.job_rag_home / "experiences"
 
     @property
     def concurrency(self) -> int:
@@ -88,4 +97,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    """.env, then what the setup page saved (state/settings.json), then real environment variables."""
+    from . import ui_settings
+    return ui_settings.apply(Settings())

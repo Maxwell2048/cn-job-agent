@@ -92,7 +92,15 @@ def resolve(settings):
     name = (settings.llm_provider or LOCAL).strip().lower()
     if name == LOCAL:
         local_llm = bridge.load(settings.job_rag_home, "local_llm")
-        config = local_llm.load_config(settings.llm_config_file)   # probes the configured local endpoints
+        path = settings.llm_config_file
+        if not path.is_file():
+            # No local config yet (a fresh install): use the first loaded model a local server reports.
+            from . import ui_settings
+            path = ui_settings.auto_local(settings)
+            if path is None:
+                raise LLMConfigError("没有找到正在运行的本机模型：先启动模型服务（llama.cpp、Ollama、LM Studio 等），"
+                                     "或在「设置」页选一个云端 API")
+        config = local_llm.load_config(path)   # probes the configured local endpoints
         config["diagnostics_dir"] = str(settings.state_dir / "llm_diagnostics")
         return Resolved(LOCAL, "本机模型", config["model"], config["base_url"], False, config)
 
@@ -215,3 +223,30 @@ def build_chat_model(settings, resolved=None):
     return ChatOpenAI(model=config["model"], base_url=base, api_key=config.get("api_key") or "local",
                       temperature=config.get("temperature", 0), timeout=config.get("timeout_seconds", 300),
                       max_retries=2, extra_body=config.get("extra_body") or None)
+
+
+def ping(settings, resolved=None):
+    """Send two minimal requests: one JSON task and one tool call. Returns
+    {"json": (ok, detail), "tools": (ok, detail)}; ok is None when the check could not run."""
+    resolved = resolved or resolve(settings)
+    out = {}
+    try:
+        data = build_json_llm(settings, resolved).generate_json(
+            "ping", "只输出 JSON。", {"say": "ok"},
+            {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}, timeout_seconds=60)
+        out["json"] = (True, f"可用（{data}）")
+    except Exception as exc:  # noqa: BLE001 - reported to the caller
+        out["json"] = (False, f"失败（{exc}）")
+    try:
+        from langchain_core.tools import tool
+
+        @tool
+        def echo(text: str) -> str:
+            """Echo the given text back."""
+            return text
+
+        reply = build_chat_model(settings, resolved).bind_tools([echo]).invoke("调用 echo 工具，参数 text 为 ok。")
+        out["tools"] = (True, "可用，搜索规划可以用 Agent 模式") if reply.tool_calls else             (False, "模型没有发起工具调用，采集的 auto 模式会改用规则")
+    except Exception as exc:  # noqa: BLE001
+        out["tools"] = (False, f"失败（{exc.__class__.__name__}: {str(exc)[:200]}），采集的 auto 模式会改用规则")
+    return out

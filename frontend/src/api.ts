@@ -238,6 +238,23 @@ export interface InterviewData {
   citations: MaterialsData["citations"];
 }
 
+export interface SetupCheck { ok: boolean; title: string; detail: string; action: string | null }
+export interface SetupStatus {
+  ready: boolean;
+  version: string;
+  experiences_dir: string;
+  checks: Record<"database" | "rag_core" | "embedder" | "experiences" | "model" | "seed" | "profile", SetupCheck>;
+}
+export interface LocalEndpoint { base_url: string; models: { id: string; loaded: boolean }[] }
+export interface ModelOptions {
+  current: ModelInfo;
+  providers: { key: string; label: string; base_url: string; has_key: boolean }[];
+  local: LocalEndpoint[];
+  saved: { llm_provider?: string; llm_model?: string; llm_base_url?: string; local_base_url?: string; local_model?: string };
+  env_locked: boolean;
+}
+export interface ModelTest { json: { ok: boolean | null; detail: string }; tools: { ok: boolean | null; detail: string } }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -306,6 +323,13 @@ function demoProfile(o: Overview): { profile: ProfileForm | null } {
 export const api = {
   overview: () => get<Overview>("/api/overview"),
   model: () => get<ModelInfo>("/api/model"),
+  modelOptions: () => get<ModelOptions>("/api/model/options"),
+  setModel: (body: { provider: string; model: string; base_url?: string; api_key?: string }) =>
+    put<ModelInfo>("/api/model", body),
+  testModel: () => post<ModelTest>("/api/model/test", {}),
+  setup: () => get<SetupStatus>("/api/setup"),
+  setupStep: (step: string) => post<SetupStatus>(`/api/setup/${step}`, {}),
+  setExperiences: (path: string, create: boolean) => put<SetupStatus>("/api/setup/experiences", { path, create }),
   profile: () => (STATIC_DEMO ? get<Overview>("/api/overview").then(demoProfile)
     : get<{ profile: ProfileForm | null }>("/api/profile")),
   saveProfile: (form: ProfileForm) => put<{ profile: ProfileForm }>("/api/profile", form),
