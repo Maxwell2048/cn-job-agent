@@ -120,7 +120,11 @@ Copy-Item (Join-Path $exeSrc 'CNJobAgent.exe') $App
 if (-not $SkipSmoke) {
     Step 'Smoke test: built-in database, schema, seed, web server'
     $cmd = Join-Path $Runtime 'cn-agent.cmd'
-    & $cmd bundle init; Check $LASTEXITCODE 'bundle init'
+    & $cmd bundle init
+    if ($LASTEXITCODE) {
+        Get-ChildItem (Join-Path $App 'state') -Filter *.log | ForEach-Object { "----- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+        throw 'bundle init failed'
+    }
     $server = Start-Process -FilePath $cmd -ArgumentList 'serve', '--port', '8199' -WorkingDirectory $App -PassThru -WindowStyle Hidden
     try {
         $setup = $null

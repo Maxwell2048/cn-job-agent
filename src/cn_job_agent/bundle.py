@@ -28,7 +28,8 @@ from .config import PROJECT_ROOT
 RUNTIME = PROJECT_ROOT / "runtime"
 PG_BIN = RUNTIME / "Library" / "bin"
 PG_DATA = PROJECT_ROOT / "pgdata"
-PG_LOG = PROJECT_ROOT / "state" / "postgres.log"
+PG_LOG = PROJECT_ROOT / "state" / "postgres-tools.log"     # initdb / pg_ctl output
+SERVER_LOG = PROJECT_ROOT / "state" / "postgres.log"      # the database server itself
 INIT_LOG = PROJECT_ROOT / "state" / "install.log"
 ENV_FILE = PROJECT_ROOT / ".env"
 USER = "cn_agent"
@@ -148,10 +149,10 @@ def start(values: dict | None = None):
     if not port_free(port):
         raise SystemExit(f"端口 {port} 被其他程序占用；关掉它，或在 .env 的 CN_DATABASE_URL 里换一个端口")
     log(f"启动内置数据库（127.0.0.1:{port}）……")
-    code = _run([PG_BIN / "pg_ctl.exe", "start", "-D", PG_DATA, "-w", "-t", "60", "-l", PG_LOG,
+    code = _run([PG_BIN / "pg_ctl.exe", "start", "-D", PG_DATA, "-w", "-t", "60", "-l", SERVER_LOG,
                  "-o", f"-p {port} -c listen_addresses=127.0.0.1"])
     if code:
-        raise SystemExit(f"内置数据库启动失败，详见 {PG_LOG}")
+        raise SystemExit(f"内置数据库启动失败，详见 {SERVER_LOG} 和 {PG_LOG}")
 
 
 def stop_database():
