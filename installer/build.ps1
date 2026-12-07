@@ -156,13 +156,15 @@ if (-not $SkipSmoke) {
 }
 
 Step 'Installer'
-$isl = Join-Path $PSScriptRoot 'ChineseSimplified.isl'
-if (-not (Test-Path $isl)) {
-    Invoke-WebRequest 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl' -OutFile $isl
-}
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
           "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found' }
+$isl = Join-Path $PSScriptRoot 'ChineseSimplified.isl'
+if (-not (Test-Path $isl)) {
+    $shipped = Join-Path (Split-Path $iscc) 'Languages\ChineseSimplified.isl'
+    if (Test-Path $shipped) { Copy-Item $shipped $isl }
+    else { Invoke-WebRequest 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl' -OutFile $isl }
+}
 & $iscc /Q "/DAppVersion=$Version" "/DSrc=$App" "/O$Out" (Join-Path $PSScriptRoot 'cn-job-agent.iss')
 Check $LASTEXITCODE 'ISCC'
 $setupExe = Join-Path $Out "cn-job-agent-$Version-setup.exe"
