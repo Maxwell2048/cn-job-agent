@@ -6,6 +6,7 @@ import { Badge, Card, Empty, ErrorBox, Loading, Score } from "../components";
 import { CATEGORY, RUN_STATUS, VERDICT, formatTime, label } from "../labels";
 import StartCollection from "./StartCollection";
 import Intro from "./Intro";
+import BatchRun from "./BatchRun";
 
 export default function Overview() {
   const overview = useData(() => api.overview());
@@ -64,6 +65,7 @@ export default function Overview() {
           <Link to="/companies"><span className="n">{o.companies} / {o.programs}</span><span className="k">企业 / 校招项目</span></Link>
         </div>
       )}
+      {o && <BatchRun onProgress={() => void overview.reload()} />}
       <div className="stack">
       <div className="grid grid-2">
         <Card title="语言模型">

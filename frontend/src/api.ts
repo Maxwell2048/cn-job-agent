@@ -230,7 +230,14 @@ export interface LiveEvent {
   tried?: number;
   fixed?: number;
   error?: string;
+  run_id?: string;
+  status?: string;
+  counts?: Record<string, number>;
+  stopped?: boolean;
 }
+
+export interface Batch { key: string; total: number; auto_approve: boolean; stopping?: boolean }
+export interface BatchState { batch: Batch | null; pending: number }
 
 export interface Cited { text: string; cites: string[] }
 
@@ -395,6 +402,9 @@ export const api = {
   interview: (runId: string) => get<InterviewData>(`/api/runs/${runId}/interview`),
   generateInterview: (runId: string) => post<{ job: string }>(`/api/runs/${runId}/interview`, {}),
   rejudge: (runId: string) => post<{ job: string }>(`/api/runs/${runId}/rejudge`, {}),
+  batch: () => get<BatchState>("/api/batch"),
+  startBatch: (limit: number | null) => post<Batch>("/api/batch", { limit }),
+  stopBatch: () => post<{ stopping: boolean }>("/api/batch/stop", {}),
   interviewFile: (runId: string) =>
     STATIC_DEMO ? `${BASE}demo-data/runs/${runId}/interview.md` : `/api/runs/${runId}/interview/interview.md`,
   materialFile: (runId: string, name: string) =>

@@ -99,6 +99,61 @@ def test_rejudge_over_the_api(client):
     assert client.get(f"/api/runs/{run_id}").json()["matches"][0]["verdict"] == "direct"
 
 
+def no_new_postings(client):
+    """Earlier tests may leave postings nobody ran; the batch tests start without them."""
+    from cn_job_agent.db.models import JobPosting
+    from cn_job_agent.db.session import session_scope
+    with session_scope(client.manager.toolkit.database_url) as s:
+        s.query(JobPosting).filter_by(status="new").update({"status": "failed"})
+
+
+def test_batch_runs_new_postings_in_order(client):
+    no_new_postings(client)
+    assert client.post("/api/batch", json={}).status_code == 404            # nothing to run yet
+    ids = [add(client, f"批次岗位 {i}\n岗位要求：\n- Python 开发\n- 向量检索 RAG\n", city="深圳", channel="social")
+           for i in range(3)]
+    assert client.get("/api/batch").json() == {"batch": None, "pending": 3}
+    assert client.post("/api/batch", json={"limit": 0}).status_code == 422
+
+    first = client.post("/api/batch", json={"limit": 2}).json()             # 分批：the oldest two
+    assert first["total"] == 2
+    client.manager.wait(first["key"])
+    nodes = events(client, f"/api/jobs/{first['key']}/events")
+    results = [e for e in nodes if e["node"] == "batch_result"]
+    assert [e["posting_id"] for e in results] == ids[:2] and {e["status"] for e in results} == {"done"}
+    assert [e["done"] for e in results] == [1, 2] and results[0]["score"] is not None
+    assert nodes[-2]["node"] == "batch_done" and nodes[-2]["counts"] == {"done": 2} and not nodes[-2]["stopped"]
+    assert client.get(f"/api/runs/{results[0]['run_id']}").json()["status"] == "done"
+    assert client.get("/api/batch").json() == {"batch": None, "pending": 1}
+
+    rest = client.post("/api/batch", json={}).json()                         # 全部运行
+    assert rest["total"] == 1
+    client.manager.wait(rest["key"])
+    assert client.get(f"/api/postings/{ids[2]}").json()["status"] == "matched"
+    assert client.post("/api/batch/stop").status_code == 409
+
+
+def test_batch_stops_after_the_current_posting(client, monkeypatch):
+    no_new_postings(client)
+    ids = [add(client, f"停止岗位 {i}\n岗位要求：\n- Python 开发\n", city="深圳", channel="social") for i in range(3)]
+    manager = client.manager
+    original = manager._execute
+
+    def execute_then_stop(run_id, payload):
+        original(run_id, payload)
+        manager.stop_batch()                                  # pressed while the first posting runs
+    monkeypatch.setattr(manager, "_execute", execute_then_stop)
+    batch = client.post("/api/batch", json={}).json()
+    manager.wait(batch["key"])
+    done = [e for e in events(client, f"/api/jobs/{batch['key']}/events") if e["node"] == "batch_done"][0]
+    assert done["stopped"] and done["done"] == 1
+    assert [client.get(f"/api/postings/{i}").json()["status"] for i in ids] == ["matched", "new", "new"]
+    manager.batch = {"key": "b-busy", "total": 1, "auto_approve": False}     # never two batches at once
+    assert client.post("/api/batch", json={}).status_code == 409
+    assert client.get("/api/batch").json()["batch"]["key"] == "b-busy"
+    manager.batch = None
+
+
 def test_review_pauses_and_resumes_over_the_api(client):
     pid = add(client, "后端 API\n- 要求日语N1\n- Python 开发\n", city="深圳", channel="social")
     run_id = client.post(f"/api/postings/{pid}/runs", json={}).json()["run_id"]

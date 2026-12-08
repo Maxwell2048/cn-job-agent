@@ -59,6 +59,11 @@ class FolderBody(BaseModel):
     create: bool = False
 
 
+class BatchBody(BaseModel):
+    limit: int | None = Field(None, ge=1, le=10000)      # None: every posting not run yet
+    auto_approve: bool = False
+
+
 class ResumeBody(BaseModel):
     approve: bool | None = None
 
@@ -324,6 +329,27 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
             return {"run_id": manager.run_posting(posting_id, body.force, body.auto_approve)}
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from exc
+
+    # ---------------------------------------------------------------- batches
+    @app.get("/api/batch")
+    def batch_state():
+        """The batch running now (or null) and how many postings have not been run."""
+        return {"batch": manager.current_batch(), "pending": len(runner.pending_postings(url, 1_000_000))}
+
+    @app.post("/api/batch", status_code=202)
+    def start_batch(body: BatchBody):
+        try:
+            return manager.start_batch(body.limit, body.auto_approve)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/batch/stop")
+    def stop_batch():
+        if not manager.stop_batch():
+            raise HTTPException(409, "现在没有在运行的批次")
+        return {"stopping": True}
 
     # ---------------------------------------------------------------- runs
     @app.get("/api/runs")

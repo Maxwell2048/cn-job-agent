@@ -61,6 +61,8 @@ class JobManager:
         self.finished = set()
         self.futures = {}
         self.lock = threading.Lock()
+        self.batch = None                   # {"key", "total", "auto_approve"} while a batch runs
+        self.stopping = set()
 
     # ---------------------------------------------------------------- events
     def emit(self, key, event):
@@ -239,6 +241,81 @@ class JobManager:
         self.emit(key, {"node": "__start__", "at": _now()})
         self.futures[key] = self.executor.submit(self._rejudge, key, run_id)
         return key
+
+    # ---------------------------------------------------------------- batches of new postings
+    def _posting_brief(self, posting_id):
+        from ..db.models import JobPosting
+        from ..db.session import session_scope
+        with session_scope(self.toolkit.database_url) as s:
+            p = s.get(JobPosting, posting_id)
+            return (p.status, p.title, p.company_name or "") if p else (None, "", "")
+
+    def _run_outcome(self, run_id):
+        from ..db.models import AgentRun
+        from ..db.session import session_scope
+        with session_scope(self.toolkit.database_url) as s:
+            run = s.get(AgentRun, run_id)
+            return run.status, (run.summary or {}).get("score")
+
+    def _batch(self, key, posting_ids, auto_approve):
+        counts, done, stopped = {}, 0, False
+        try:
+            for posting_id in posting_ids:
+                if key in self.stopping:
+                    stopped = True
+                    break
+                status, title, company = self._posting_brief(posting_id)
+                if status != "new":                       # run meanwhile by hand, or deleted
+                    done += 1
+                    continue
+                self.emit(key, {"node": "batch_posting", "at": _now(), "posting_id": posting_id, "title": title,
+                                "company": company, "done": done, "total": len(posting_ids)})
+                run_id, payload = runner.create_run(self.toolkit, posting_id, False, auto_approve)
+                self.emit(run_id, {"node": "__start__", "at": _now()})
+                self._execute(run_id, payload)
+                status, score = self._run_outcome(run_id)
+                counts[status] = counts.get(status, 0) + 1
+                done += 1
+                self.emit(key, {"node": "batch_result", "at": _now(), "posting_id": posting_id, "title": title,
+                                "run_id": run_id, "status": status, "score": score, "done": done,
+                                "total": len(posting_ids)})
+        except Exception as exc:  # noqa: BLE001 - shown in the UI
+            self.emit(key, {"node": "__error__", "at": _now(), "error": f"{exc.__class__.__name__}: {exc}"})
+        finally:
+            self.emit(key, {"node": "batch_done", "at": _now(), "done": done, "total": len(posting_ids),
+                            "counts": counts, "stopped": stopped})
+            with self.lock:
+                self.batch = None
+                self.stopping.discard(key)
+            self._finish(key)
+
+    def start_batch(self, limit=None, auto_approve=False):
+        """Run the job graph on postings nobody has run yet, oldest first, one after another:
+        `limit` of them, or all when None. One batch at a time; returns the batch state."""
+        with self.lock:
+            if self.batch:
+                raise ValueError("已经有一批岗位在运行；等它结束或先停止")
+        pending = runner.pending_postings(self.toolkit.database_url, limit if limit else 1_000_000)
+        if not pending:
+            raise LookupError("没有还没运行的岗位")
+        key = f"b-{datetime.now(timezone.utc):%Y%m%d%H%M%S%f}"
+        with self.lock:
+            self.batch = {"key": key, "total": len(pending), "auto_approve": auto_approve}
+        self.emit(key, {"node": "__start__", "at": _now(), "total": len(pending)})
+        self.futures[key] = self.executor.submit(self._batch, key, pending, auto_approve)
+        return dict(self.batch)
+
+    def current_batch(self):
+        with self.lock:
+            return dict(self.batch, stopping=self.batch["key"] in self.stopping) if self.batch else None
+
+    def stop_batch(self):
+        """Stop after the posting being run now; returns whether a batch was running."""
+        with self.lock:
+            if not self.batch:
+                return False
+            self.stopping.add(self.batch["key"])
+            return True
 
     def shutdown(self):
         self.executor.shutdown(wait=False, cancel_futures=True)

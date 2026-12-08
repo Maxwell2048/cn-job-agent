@@ -4,6 +4,7 @@ import { api, type PostingBrief } from "../api";
 import { useData } from "../hooks";
 import { Empty, ErrorBox, Loading, Modal } from "../components";
 import { CHANNEL, label } from "../labels";
+import BatchRun from "./BatchRun";
 
 type Status = "" | "review" | "matched" | "new" | "screened_out" | "failed";
 const FILTERS: { key: Status; label: string; empty: string }[] = [
@@ -57,6 +58,7 @@ export default function Postings() {
         </div>
         <button className="primary" onClick={() => setParam("add", "1")}>添加 JD</button>
       </header>
+      <BatchRun onProgress={() => void postings.reload()} />
       {adding && <AddPosting onClose={() => setParam("add", "")} onAdded={() => void postings.reload()} />}
 
       <div className="plist-tools">
