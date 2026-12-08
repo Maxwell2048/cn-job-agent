@@ -2,7 +2,9 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [1.2.0] - 2026-12-08
+
+按专业方向找更多企业：内置「校招来源发现」技能，先找到企业的招聘数据源、核对后登记，再搜索整理校招岗位。采集时显示进度条。
 
 ### 新增
 
@@ -61,4 +63,5 @@
 - 对 JD 的每条要求在经历库里检索原文证据，程序逐字校验；拿不准的停在检查点等人决定。
 - 根据匹配结果生成中文简历、打招呼语和面试准备；定时采集和简报；React 网页界面和在线演示。
 
+[1.2.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.1.0

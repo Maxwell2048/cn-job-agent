@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 # The installed version ships the E5 embedding model in models/hub (Hugging Face cache layout).
 # Point the cache there before huggingface_hub is imported, unless the user chose another cache.
