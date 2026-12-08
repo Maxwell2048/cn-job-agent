@@ -56,6 +56,16 @@ def bare_field(request):
     return REQUEST_NOISE.sub("", text).strip(" ，,、") or (request or "").strip()
 
 
+COMPANY_SUFFIX = re.compile(r"(股份)?(有限)?(责任)?公司$|集团$|控股$|科技$")
+
+
+def names_company(title, company):
+    """Whether a site's own title names the company ("蒙牛招聘官网" names 蒙牛). A generic title ("招聘门户")
+    proves nothing either way: the model then reads the sample postings."""
+    core = COMPANY_SUFFIX.sub("", (company or "").strip()) or (company or "").strip()
+    return bool(core) and core in (title or "")
+
+
 class FieldFilter:
     """国聘 lists every employer, and a generic job title ("质量管理", "工艺工程师") finds them all. Narrowed to
     one field, only postings whose title, employer, JD or required majors name the field come back."""
@@ -141,14 +151,15 @@ class Discovery:
         return {"builtin": builtin, "discovered": kept}
 
     def probe_company(self, company, slugs=(), urls=()):
-        if len(self.probes) >= self.max_probes:
-            return {"error": f"本次最多核对 {self.max_probes} 个站点，已用完"}
+        if len(self.probed) >= self.max_probes:
+            return {"error": f"本次最多核对 {self.max_probes} 家企业，已用完；请开始搜索"}
         found = sources.probe(self.http, company, slugs, urls)
         rows = []
         for item in found:
             probe_id = f"p{len(self.probes) + 1}"
             self.probes[probe_id] = (company, item)
             rows.append({"probe_id": probe_id, **{k: v for k, v in item.brief().items() if k != "how"},
+                         "title_names_company": names_company(item.site_title, company),
                          "already_searched": item.key in self.builtin})
         self.probed.append({"company": company, "slugs": list(slugs or ()), "urls": list(urls or ()),
                             "found": [{"key": r["key"], "platform": r["platform"], "automatable": r["automatable"],
@@ -168,6 +179,11 @@ class Discovery:
         probed_company, found = self.probes[probe_id]
         name = (company or probed_company).strip()
         with session_scope(self.database_url) as s:
+            # One site belongs to one company: a guess for 苏州燃气 that answers at szgas is 深圳燃气's site.
+            owner = s.scalar(select(JobSource.company_name).where(JobSource.key == found.key))
+            if owner and owner != name:
+                return {"error": f"{found.key} 已经登记为「{owner}」的招聘站点，不能再登记给「{name}」；"
+                                 f"请看 site_title 和 samples 确认它属于哪家公司"}
             row = sources.register(s, found, name, self.field_name, found_by=self.run_id)
             collector = sources.collector_for(self.http, row, ("campus",)) if row.status == "active" else None
             entry = {"key": row.key, "company": name, "platform": row.platform, "automatable": found.automatable,
@@ -220,7 +236,7 @@ def build_tools(d):
         """Check where a company posts jobs. `slugs` are guessed tenant names on the zhiye and Feishu recruiting
         platforms (lower-case company English name or pinyin, e.g. mengniu); `urls` are the company's official
         site or careers page. Only sites whose live API answers are returned, each with a probe_id, the site's own
-        title and a few posting titles."""
+        title, whether that title names the company (title_names_company) and a few posting titles."""
         return json.dumps(d.probe_company(company, slugs, urls), ensure_ascii=False)
 
     @tool

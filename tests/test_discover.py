@@ -270,3 +270,37 @@ def test_a_campus_portal_link_wins_over_the_social_one():
             '<a href="https://app.mokahr.com/campus-recruitment/wens/2">校招</a>')
     [(platform, url, tenant, automatable)] = sources.platform_links(html)
     assert (platform, tenant, automatable) == ("moka", "wens", False) and "campus" in url
+
+
+def test_title_check_names_the_company_by_its_core_name():
+    assert discover_module.names_company("蒙牛招聘官网", "蒙牛乳业股份有限公司") is False   # 乳业 stays: be strict
+    assert discover_module.names_company("蒙牛招聘官网", "蒙牛") is True
+    assert discover_module.names_company("海天集团招聘官网", "海天味业") is False
+    assert discover_module.names_company("招聘门户", "周黑鸭") is False
+
+
+@pytest.mark.pg
+def test_one_site_cannot_be_registered_for_two_companies(seeker, monkeypatch):
+    from .test_collect import ScriptedChatModel, call
+    only_food(monkeypatch)
+    model = ScriptedChatModel(script=[
+        call("probe_company", {"company": "蒙牛", "slugs": ["mengniu"], "urls": []}, 1),
+        call("register_source", {"probe_id": "p1", "company": "蒙牛"}, 2),
+        call("probe_company", {"company": "伊利", "slugs": ["mengniu"], "urls": []}, 3),   # a wrong guess answers
+        call("register_source", {"probe_id": "p2", "company": "伊利"}, 4),
+        AIMessage(content="完成"),
+    ])
+    outcome = discover_module.discover(get_settings(), "食品科学校招", mode="agent", database_url=seeker,
+                                       http=fake_web(), chat_model=model)
+    with session_scope(seeker) as s:
+        assert {r.key: r.company_name for r in s.scalars(select(JobSource))} == {"zhiye:mengniu": "蒙牛"}
+        results = [t for t in s.get(CollectionRun, outcome.run_id).trace
+                   if t["type"] == "tool_result" and t["tool"] == "register_source"]
+        assert "已经登记为「蒙牛」" in results[1]["text"]
+
+
+def test_probe_results_say_whether_the_title_names_the_company(seeker):
+    d = discover_module.Discovery(seeker, fake_web(), "食品科学校招", {"cities": []}, "test-run")
+    [mengniu] = d.probe_company("蒙牛", ["mengniu"])["found"]
+    [guess] = d.probe_company("伊利", ["mengniu"])["found"]
+    assert mengniu["title_names_company"] is True and guess["title_names_company"] is False

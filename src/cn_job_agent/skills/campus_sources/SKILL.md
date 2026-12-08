@@ -25,8 +25,11 @@ tools: [field_hints, known_sources, probe_company, find_employers, register_sour
 4. 找每家企业的招聘数据源。调用 probe_company(company, slugs, urls)：
    - slugs 是你猜的招聘系统租户名，通常是公司英文名、拼音或股票简称的小写形式（如 mengniu、haitian、tsingtao），一次给 1 到 3 个；
    - urls 是你确定的公司官网或招聘页网址（拿不准就不给）。
-   工具会逐个去真实接口核对，只有答复了的才算找到。结果里有网站自己的标题 site_title 和几个岗位标题 samples：
-   用它们确认这个站点确实属于这家公司，不属于的不要登记。没找到就换一个猜法，最多试两轮，然后放弃这家。
+   工具会逐个去真实接口核对，只有答复了的才算找到。结果里有网站自己的标题 site_title、标题里有没有这家公司名
+   title_names_company，和几个岗位标题 samples：用它们确认这个站点确实属于这家公司。
+   title_names_company 为 false 时要特别小心：租户名相近的往往是别的公司（szgas 是深圳燃气，不是苏州燃气；
+   haitian 是宁波海天集团，不是海天味业），标题和岗位都看不出属于这家公司的，不要登记。
+   没找到就换一个猜法，最多试两轮，然后放弃这家。
 
 5. 登记。对确认属于这家公司的结果调用 register_source(probe_id, company)。
    automatable 为 false 的（Moka、hotjob 等加密或需要登录的系统）也可以登记，它们会作为"人工入口"给求职者看，不会被自动搜索。
