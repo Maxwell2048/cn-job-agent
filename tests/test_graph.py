@@ -141,3 +141,58 @@ def test_location_requirements_are_left_to_screening(world):
     outcome = runner.start(toolkit(world, LocationLLM()), InMemorySaver(), pid)
     assert outcome.summary["requirements"] == 1
     assert "由筛选处理的要求" in open(outcome.report_path, encoding="utf-8").read()
+
+
+class FlakyLLM(FakeLLM):
+    """Fails the evidence judgment of requirements that mention Kubernetes while `broken`."""
+    broken = True
+
+    def generate_json(self, task, system_prompt, payload, schema=None, timeout_seconds=None, validate=None):
+        if task == "judge_evidence" and self.broken and "Kubernetes" in payload["requirement"]["text"]:
+            from cn_job_agent.rag import bridge
+            local_llm = bridge.load(get_settings().job_rag_home, "local_llm")
+            raise local_llm.LLMError("请求 'judge_evidence' 在 3 次尝试后仍失败：$：缺少必需字段 'evidence'")
+        return super().generate_json(task, system_prompt, payload, schema, timeout_seconds, validate)
+
+
+def test_rejudge_retries_only_the_failed_requirements(world):
+    import json
+    pid = add(world, "AI 应用工程师\n岗位要求：\n- Python 开发\n- Kubernetes 集群 RAG\n- 向量检索 RAG\n",
+              city="深圳", channel="social")
+    llm = FlakyLLM()
+    kit = toolkit(world, llm)
+    outcome = runner.start(kit, InMemorySaver(), pid)
+    assert outcome.status == "done" and outcome.summary["counts"]["error"] == 1
+    assert runner.failed_count(world["url"], outcome.run_id) == 1
+    with session_scope(world["url"]) as s:
+        before = {r.requirement_id: (r.verdict, r.reason) for r in
+                  s.scalars(select(RequirementMatch).where(RequirementMatch.run_id == outcome.run_id))}
+
+    llm.broken = False
+    llm.tasks.clear()
+    events = []
+    assert runner.rejudge(kit, outcome.run_id, on_event=events.append) == {"tried": 1, "fixed": 1}
+    assert llm.tasks == ["judge_evidence"]                       # only the failed one was judged again
+    assert [(e["done"], e["total"], e["verdict"]) for e in events] == [(1, 1, "direct")]
+    with session_scope(world["url"]) as s:
+        rows = s.scalars(select(RequirementMatch).where(RequirementMatch.run_id == outcome.run_id)).all()
+        after = {r.requirement_id: (r.verdict, r.reason) for r in rows}
+        assert all(r.verdict for r in rows) and not any(r.errors for r in rows)
+        assert {k: v for k, v in after.items() if before[k][0]} == {k: v for k, v in before.items() if v[0]}
+        run = s.get(AgentRun, outcome.run_id)
+        assert run.summary["counts"]["error"] == 0 and run.summary["counts"]["direct"] == 3
+        assert [t["node"] for t in run.trace].count("rejudge") == 1
+        assert s.get(JobPosting, pid).status == "matched"
+    saved = json.loads((world["outputs"] / outcome.run_id / "result.json").read_text(encoding="utf-8"))
+    assert all(m["verdict"] for m in saved["matches"]) and saved["summary"]["counts"]["error"] == 0
+    assert runner.rejudge(kit, outcome.run_id) == {"tried": 0, "fixed": 0}
+
+
+def test_rejudge_needs_a_finished_run(world):
+    with pytest.raises(LookupError):
+        runner.rejudge(toolkit(world), "no-such-run")
+    pid = add(world, "Java 工程师\n- 5年以上Java开发经验\n", city="深圳", channel="social")
+    outcome = runner.start(toolkit(world), InMemorySaver(), pid)
+    assert outcome.status == "rejected"
+    with pytest.raises(ValueError, match="完成了证据匹配"):
+        runner.rejudge(toolkit(world), outcome.run_id)

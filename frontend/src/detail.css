@@ -46,6 +46,8 @@
                   padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .req-group > h3 .count { font-family: var(--mono); font-size: 12px; color: var(--muted); font-weight: 400; }
 .req-group > h3 .what { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.rejudge { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.rejudge .error-text { color: var(--bad); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .dot.good { background: var(--good); }
 .dot.warn { background: var(--warn); }

@@ -15,6 +15,7 @@
     cn-agent run ID [--approve-review] [--force]      screen + match one posting (LangGraph)
     cn-agent run --resume RUN_ID [--approve | --decline]
     cn-agent runs                   recent runs
+    cn-agent rejudge RUN_ID | --all judge again the requirements whose evidence judgment failed
     cn-agent graph                  the job graph as Mermaid
     cn-agent llm check              is the local model reachable?
     cn-agent watch [--once]         collect, process new postings and write a digest, every 6 hours
@@ -280,6 +281,33 @@ def _print_outcome(outcome):
              f" · 失败 {s['counts']['error']}")
     _out(f"运行 {outcome.run_id}：{outcome.status}\n报告：{outcome.report_path}")
     return 0
+
+
+def cmd_rejudge(args, settings):
+    from .agents import runner
+    from .db.models import AgentRun, RequirementMatch
+    from .db.session import session_scope
+    toolkit = runner.Toolkit(settings)
+    run_ids = list(args.run_ids)
+    if args.all:
+        with session_scope(settings.database_url) as s:
+            run_ids += [r for r in s.scalars(select(RequirementMatch.run_id).join(AgentRun)
+                                             .where(RequirementMatch.verdict.is_(None), AgentRun.status == "done")
+                                             .group_by(RequirementMatch.run_id).order_by(RequirementMatch.run_id))
+                        if r not in run_ids]
+    if not run_ids:
+        raise SystemExit("给出运行编号，或用 --all 处理所有有判断失败要求的运行")
+    tried = fixed = 0
+    for run_id in run_ids:
+        try:
+            result = runner.rejudge(toolkit, run_id)
+        except (LookupError, ValueError) as exc:
+            _out(f"{run_id}：{exc}")
+            continue
+        tried, fixed = tried + result["tried"], fixed + result["fixed"]
+        _out(f"{run_id}：重新判断 {result['tried']} 条，成功 {result['fixed']} 条")
+    _out(f"合计：重新判断 {tried} 条，成功 {fixed} 条")
+    return 0 if tried == fixed else 1
 
 
 def cmd_run(args, settings):
@@ -686,6 +714,10 @@ def build_parser():
     runs = sub.add_parser("runs", help="最近的运行")
     runs.add_argument("--limit", type=int, default=20)
     runs.set_defaults(func=cmd_runs)
+    rejudge = sub.add_parser("rejudge", help="重新判断证据匹配失败（模型输出不完整）的要求")
+    rejudge.add_argument("run_ids", nargs="*", metavar="RUN_ID")
+    rejudge.add_argument("--all", action="store_true", help="所有有判断失败要求的已完成运行")
+    rejudge.set_defaults(func=cmd_rejudge)
     sub.add_parser("graph", help="打印 Agent 图（Mermaid）").set_defaults(func=cmd_graph)
     collect = sub.add_parser("collect", help="搜索规划 Agent：从校招官网采集岗位")
     collect.add_argument("--mode", choices=["auto", "agent", "rules"], default="auto")

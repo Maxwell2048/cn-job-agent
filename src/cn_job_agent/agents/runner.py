@@ -6,15 +6,20 @@ thread_id, so an interrupted or failed run continues exactly where it stopped:
 `resume(run_id)` without an answer retries after a failure (completed
 requirement branches are not re-run).
 """
+import json
 import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 from langgraph.types import Command
+from sqlalchemy import func, select
 
-from ..db.models import AgentRun, JobPosting
+from ..db.models import AgentRun, JobPosting, RequirementMatch
 from ..db.session import session_scope
 from ..rag import bridge
 from . import crosscheck
@@ -199,7 +204,6 @@ def start(toolkit, checkpointer, posting_id, force=False, auto_approve=False, on
 
 def pending_postings(database_url, limit):
     with session_scope(database_url) as s:
-        from sqlalchemy import select
         return list(s.scalars(select(JobPosting.id).where(JobPosting.status == "new")
                               .order_by(JobPosting.id).limit(limit)))
 
@@ -232,3 +236,62 @@ def prepare_resume(toolkit, run_id, approve=None):
 def resume(toolkit, checkpointer, run_id, approve=None, on_event=None):
     payload = prepare_resume(toolkit, run_id, approve)
     return _invoke(toolkit, checkpointer, run_id, payload, on_event)
+
+
+# The requirement part of a stored match, i.e. what match_requirement takes.
+REQUIREMENT_KEYS = ("requirement_id", "text", "category", "importance", "source_quote", "source_span",
+                    "importance_source_quote", "importance_source_span", "qualifiers", "search_queries",
+                    "needs_review", "review_notes")
+
+
+def failed_count(database_url, run_id):
+    with session_scope(database_url) as s:
+        return s.scalar(select(func.count()).select_from(RequirementMatch)
+                        .where(RequirementMatch.run_id == run_id, RequirementMatch.verdict.is_(None))) or 0
+
+
+def rejudge(toolkit, run_id, on_event=None):
+    """Judge again the requirements of a finished run whose evidence judgment
+    failed (verdict None: the model's answer was unusable, which says nothing
+    about the experiences), then rewrite the report and the rows. The other
+    requirements keep their verdicts. Returns {"tried": n, "fixed": k}.
+    `on_event(event)` is called after each requirement."""
+    with session_scope(toolkit.database_url) as s:
+        run = s.get(AgentRun, run_id)
+        if run is None:
+            raise LookupError(f"没有编号为 {run_id} 的运行")
+        if run.status != "done":
+            raise ValueError("只有完成了证据匹配的运行才能重新判断")
+        posting_id, report_path = run.posting_id, run.report_path
+    folder = Path(report_path).parent if report_path else Path(toolkit.outputs_dir) / run_id
+    result_file = folder / "result.json"
+    if not result_file.exists():
+        raise ValueError("这次运行的结果文件不在了；请重新分析这个岗位")
+    state = json.loads(result_file.read_text(encoding="utf-8"))
+    matches = state.get("matches") or []
+    todo = [i for i, m in enumerate(matches) if m.get("verdict") is None]
+    if not todo:
+        return {"tried": 0, "fixed": 0}
+    matcher = toolkit.get_matcher()
+
+    def judge(index):
+        started = time.time()
+        requirement = {k: matches[index][k] for k in REQUIREMENT_KEYS if k in matches[index]}
+        return index, matcher.match_requirement(requirement), round(time.time() - started, 2)
+
+    fixed, trace = 0, []
+    with ThreadPoolExecutor(max_workers=max(1, toolkit.settings.concurrency)) as pool:
+        for index, result, seconds in pool.map(judge, todo):
+            matches[index] = result
+            ok = result.get("verdict") is not None
+            fixed += ok
+            trace.append({"node": "rejudge", "requirement": result["requirement_id"], "seconds": seconds,
+                          "ok": ok})
+            if on_event:
+                on_event({"node": "rejudge", "requirement": result["requirement_id"], "text": result["text"],
+                          "verdict": result.get("verdict"), "done": len(trace), "total": len(todo)})
+    context = job_graph.load_context(toolkit.database_url, posting_id, toolkit.profile_name)
+    state.update(posting=context["posting"], matches=matches, summary=matching.summarize(matches),
+                 trace=list(state.get("trace") or []) + trace)
+    job_graph.persist(toolkit, state)
+    return {"tried": len(todo), "fixed": fixed}

@@ -51,7 +51,8 @@ export default function PostingDetail() {
           { key: "jd", label: "JD 原文" },
           { key: "runs", label: `运行记录（${p.runs.length}）` },
         ]} />
-        {tab === "matches" && (run?.matches.length ? <GroupedRequirements matches={run.matches} />
+        {tab === "matches" && (run?.matches.length ? <GroupedRequirements matches={run.matches} runId={run.status === "done" ? run.id : undefined}
+                                                               onRejudged={() => void posting.reload()} />
           : <Empty>{run ? "这次运行没有做证据匹配（被筛掉、等确认或失败）" : "还没有运行 Agent"}</Empty>)}
         {tab === "materials" && <Materials run={run} />}
         {tab === "interview" && <Interview run={run} />}

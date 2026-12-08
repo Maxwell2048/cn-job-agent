@@ -130,6 +130,7 @@ JD 被拆成逐条要求，每条在你的经历库里检索、由模型判断"�
 | `cn-agent sources` | 发现技能登记的招聘来源（自动搜索的和人工入口） |
 | `cn-agent run --pending --limit 20` | 筛选、复核、匹配还没运行的岗位 |
 | `cn-agent run --resume <运行编号> --approve` | 批准一个停在检查点的岗位，从断点继续 |
+| `cn-agent rejudge <运行编号>` / `--all` | 只重跑证据判断失败（模型输出不完整）的要求，其他结论不变 |
 | `cn-agent jd add --clipboard --city 杭州` | 粘贴一条在别处看到的 JD |
 | `cn-agent materials <运行编号>` | 写定制简历和打招呼语 |
 | `cn-agent interview <运行编号>` | 生成面试准备 |

@@ -73,6 +73,32 @@ def test_run_in_background_with_live_events(client):
     assert any(p["id"] == pid for p in client.get("/api/postings", params={"q": "全栈工程师 API"}).json())
 
 
+def test_rejudge_over_the_api(client):
+    pid = add(client, "后端 rejudge\n岗位要求：\n- Python 开发\n", city="深圳", channel="social")
+    run_id = client.post(f"/api/postings/{pid}/runs", json={}).json()["run_id"]
+    client.manager.wait(run_id)
+    assert client.post("/api/runs/no-such-run/rejudge").status_code == 404
+    r = client.post(f"/api/runs/{run_id}/rejudge")
+    assert r.status_code == 409 and "没有判断失败" in r.json()["detail"]
+
+    from cn_job_agent.db.models import RequirementMatch
+    from cn_job_agent.db.session import session_scope
+    with session_scope(client.manager.toolkit.database_url) as s:
+        s.query(RequirementMatch).filter_by(run_id=run_id).update({"verdict": None})
+    path = client.manager.toolkit.outputs_dir / run_id / "result.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    for m in saved["matches"]:
+        m.update(verdict=None, errors=["请求 'judge_evidence' 在 3 次尝试后仍失败"])
+    path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+
+    job = client.post(f"/api/runs/{run_id}/rejudge").json()["job"]
+    client.manager.wait(job)
+    nodes = [e for e in events(client, f"/api/jobs/{job}/events")]
+    assert [e["node"] for e in nodes] == ["__start__", "rejudge", "rejudged", "__end__"]
+    assert nodes[2]["tried"] == nodes[2]["fixed"] == 1
+    assert client.get(f"/api/runs/{run_id}").json()["matches"][0]["verdict"] == "direct"
+
+
 def test_review_pauses_and_resumes_over_the_api(client):
     pid = add(client, "后端 API\n- 要求日语N1\n- Python 开发\n", city="深圳", channel="social")
     run_id = client.post(f"/api/postings/{pid}/runs", json={}).json()["run_id"]

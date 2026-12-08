@@ -406,6 +406,16 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    @app.post("/api/runs/{run_id}/rejudge", status_code=202)
+    def rejudge_run(run_id: str):
+        """Judge again the requirements whose evidence judgment failed (model output unusable)."""
+        try:
+            return {"job": manager.rejudge(run_id)}
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.get("/api/runs/{run_id}/interview")
     def get_interview(run_id: str):
         from ..agents import interview as interview_module

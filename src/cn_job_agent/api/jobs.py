@@ -203,7 +203,7 @@ class JobManager:
             if run is None:
                 raise LookupError(f"没有编号为 {run_id} 的运行")
             if run.status != "done":
-                raise ValueError("只有完成了证据匹配的运行才能生成面试准备或申请材料")
+                raise ValueError("只有完成了证据匹配的运行才能生成面试准备、申请材料或重新判断")
 
     def generate_materials(self, run_id):
         """Start the materials agent for a finished run; returns the event key."""
@@ -218,6 +218,26 @@ class JobManager:
         key = f"m-{run_id}-{datetime.now(timezone.utc):%H%M%S%f}"
         self.emit(key, {"node": "__start__", "at": _now()})
         self.futures[key] = self.executor.submit(self._materials, key, run_id)
+        return key
+
+    def _rejudge(self, key, run_id):
+        try:
+            result = runner.rejudge(self.toolkit, run_id,
+                                    on_event=lambda event: self.emit(key, {**event, "at": _now()}))
+            self.emit(key, {"node": "rejudged", "at": _now(), **result})
+        except Exception as exc:  # noqa: BLE001 - shown in the UI
+            self.emit(key, {"node": "__error__", "at": _now(), "error": f"{exc.__class__.__name__}: {exc}"})
+        finally:
+            self._finish(key)
+
+    def rejudge(self, run_id):
+        """Judge again the requirements whose evidence judgment failed; returns the event key."""
+        self._check_done(run_id)
+        if not runner.failed_count(self.toolkit.database_url, run_id):
+            raise ValueError("这次运行没有判断失败的要求")
+        key = f"j-{run_id}-{datetime.now(timezone.utc):%H%M%S%f}"
+        self.emit(key, {"node": "__start__", "at": _now()})
+        self.futures[key] = self.executor.submit(self._rejudge, key, run_id)
         return key
 
     def shutdown(self):

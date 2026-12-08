@@ -224,6 +224,12 @@ export interface LiveEvent {
   company?: string;
   keys?: string[];
   key?: string;
+  requirement?: string;
+  done?: number;
+  total?: number;
+  tried?: number;
+  fixed?: number;
+  error?: string;
 }
 
 export interface Cited { text: string; cites: string[] }
@@ -388,6 +394,7 @@ export const api = {
   generateMaterials: (runId: string) => post<{ job: string }>(`/api/runs/${runId}/materials`, {}),
   interview: (runId: string) => get<InterviewData>(`/api/runs/${runId}/interview`),
   generateInterview: (runId: string) => post<{ job: string }>(`/api/runs/${runId}/interview`, {}),
+  rejudge: (runId: string) => post<{ job: string }>(`/api/runs/${runId}/rejudge`, {}),
   interviewFile: (runId: string) =>
     STATIC_DEMO ? `${BASE}demo-data/runs/${runId}/interview.md` : `/api/runs/${runId}/interview/interview.md`,
   materialFile: (runId: string, name: string) =>

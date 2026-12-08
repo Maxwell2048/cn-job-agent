@@ -2,7 +2,8 @@
 // requirement grouped by how well the evidence covers it, each with its reasons in layers.
 // Internal ids (R007, E001) never reach the screen; they are replaced by what they point at.
 import { type CSSProperties, useMemo, useState } from "react";
-import type { Evidence, Match, RunDetail } from "../api";
+import { STATIC_DEMO, api, type Evidence, type Match, type RunDetail } from "../api";
+import { useEventStream } from "../hooks";
 
 type Tone = "good" | "warn" | "bad" | "none";
 
@@ -10,7 +11,7 @@ const GROUPS: { tone: Tone; verdict: string; title: string; what: string }[] = [
   { tone: "bad", verdict: "insufficient", title: "缺少证据", what: "经历库里没找到能支持它的内容，面试或简历里要补" },
   { tone: "warn", verdict: "related", title: "部分满足", what: "有相关经历，但没完全覆盖要求的范围或限定" },
   { tone: "good", verdict: "direct", title: "已满足", what: "经历库里有直接支持的原文" },
-  { tone: "none", verdict: "error", title: "没判断出来", what: "模型这一条处理失败，可以重新运行" },
+  { tone: "none", verdict: "error", title: "没判断出来", what: "模型这一条的回答不完整，没能判断；不代表经历库里没有相关经历" },
 ];
 const TONE_OF: Record<string, Tone> = { direct: "good", related: "warn", insufficient: "bad" };
 const toneOf = (m: Match): Tone => TONE_OF[m.verdict ?? ""] ?? "none";
@@ -73,7 +74,7 @@ export function Conclusion({ run }: { run: RunDetail }) {
       <div className="conclusion-text">
         <p className="lead">
           这个岗位列出 {run.matches.length} 条要求：{count("good")} 条有直接证据，{count("warn")} 条只部分满足，
-          {count("bad")} 条找不到证据。
+          {count("bad")} 条找不到证据{count("none") ? `，${count("none")} 条模型没判断出来（不算缺证据）` : ""}。
           {run.required_total ? (missingRequired > 0
             ? ` 必需条件里有 ${missingRequired} 条没有证据。`
             : ` 必需条件 ${run.required_total} 条都找到了证据。`) : ""}
@@ -126,7 +127,8 @@ export function FitChart({ matches }: { matches: Match[] }) {
 }
 
 // ------------------------------------------------------------------ grouped requirements
-export function GroupedRequirements({ matches }: { matches: Match[] }) {
+export function GroupedRequirements({ matches, runId, onRejudged }:
+  { matches: Match[]; runId?: string; onRejudged?: () => void }) {
   const duties = matches.filter((m) => m.category === "responsibility").length;
   const [showDuties, setShowDuties] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -154,6 +156,7 @@ export function GroupedRequirements({ matches }: { matches: Match[] }) {
           <section key={group.verdict} className="req-group">
             <h3><span className={`dot ${group.tone}`} />{group.title}<span className="count">{items.length}</span>
               <span className="what">{group.what}</span></h3>
+            {group.verdict === "error" && runId && <Rejudge runId={runId} count={items.length} onDone={onRejudged} />}
             {items.map((m, i) => (
               <RequirementRow key={m.requirement_id} m={m} index={i} open={open.has(m.requirement_id)}
                               onToggle={() => toggle(m.requirement_id)} />
@@ -170,6 +173,7 @@ function RequirementRow({ m, index, open, onToggle }: { m: Match; index: number;
   const sources = new Map<string, Evidence[]>();
   for (const e of m.evidence) sources.set(sourceName(e), [...(sources.get(sourceName(e)) ?? []), e]);
   const detailId = `req-${m.requirement_id}`;
+  const failed = toneOf(m) === "none";
 
   return (
     <article className={`req-row${open ? " open" : ""}`} style={{ "--i": index } as CSSProperties} data-requirement={m.requirement_id}>
@@ -177,7 +181,8 @@ function RequirementRow({ m, index, open, onToggle }: { m: Match; index: number;
         <span className={`dot ${toneOf(m)}`} aria-hidden="true" />
         <span>
           <span className="req-title">{m.text}</span>
-          {(m.missing_aspects[0] || reason) && <span className="req-line">
+          {failed ? <span className="req-line">没判断出来，不代表你没有这方面经历</span>
+            : (m.missing_aspects[0] || reason) && <span className="req-line">
             {toneOf(m) !== "good" && m.missing_aspects[0] ? `还缺：${short(m.missing_aspects[0], 60)}` : firstSentence(reason)}
           </span>}
         </span>
@@ -189,7 +194,10 @@ function RequirementRow({ m, index, open, onToggle }: { m: Match; index: number;
       {open && (
         <div className="req-detail" id={detailId}>
           {reason && <div className="layer"><span className="k">判断</span><p>{reason}</p></div>}
-          <div className="layer">
+          {failed ? <div className="layer"><span className="k">依据</span>
+            <p>这一条没有判断成功：{plainError(m.errors)}所以这里没有列出依据。这不代表经历库里没有相关经历，
+              点上方的「重新判断」再试一次。</p></div>
+          : <div className="layer">
             <span className="k">依据</span>
             <div>
               {sources.size ? [...sources].map(([name, quotes]) => (
@@ -201,7 +209,7 @@ function RequirementRow({ m, index, open, onToggle }: { m: Match; index: number;
                 </div>
               )) : <p className="muted">经历库里没有可以引用的原文。</p>}
             </div>
-          </div>
+          </div>}
           {m.missing_aspects.length > 0 && <div className="layer gap"><span className="k">还缺</span>
             <div>{m.missing_aspects.length === 1 ? m.missing_aspects[0]
               : <ul>{m.missing_aspects.map((x) => <li key={x}>{x}</li>)}</ul>}</div></div>}
@@ -209,9 +217,54 @@ function RequirementRow({ m, index, open, onToggle }: { m: Match; index: number;
             <div>{m.questions_for_user.length === 1 ? m.questions_for_user[0]
               : <ul>{m.questions_for_user.map((x) => <li key={x}>{x}</li>)}</ul>}</div></div>}
           {m.source_quote && <div className="layer"><span className="k">JD 原句</span><p className="from-jd">{m.source_quote}</p></div>}
-          {m.errors.length > 0 && <div className="layer"><span className="k">处理提示</span><p className="from-jd">{m.errors.join("；")}</p></div>}
+          {m.errors.length > 0 && <div className="layer"><span className="k">技术细节</span>
+            <details><summary className="muted small">模型返回的错误</summary>
+              <p className="from-jd">{m.errors.join("；")}</p></details></div>}
         </div>
       )}
     </article>
+  );
+}
+
+/** Why a requirement has no verdict, in plain words; the raw message stays under 技术细节. */
+function plainError(errors: string[]) {
+  const text = errors.join("；");
+  if (/缺少必需字段|未声明字段|JSON/.test(text)) return "模型返回的结果格式不完整（缺了依据等字段），程序没法采用，";
+  if (/连续子串|引用/.test(text)) return "模型摘录的原文和经历库对不上，程序为防止编造没有采用，";
+  if (/检索失败|候选章节/.test(text)) return "检索经历库时出错，";
+  if (/超时|timeout|连接|connect/i.test(text)) return "调用模型超时或连接失败，";
+  return "模型这一条处理失败，";
+}
+
+// ------------------------------------------------------------------ re-judge failed requirements
+function Rejudge({ runId, count, onDone }: { runId: string; count: number; onDone?: () => void }) {
+  const [job, setJob] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const events = useEventStream(job ? `/api/jobs/${job}/events` : null, !!job, () => {
+    setJob(null);
+    onDone?.();
+  });
+  const progress = [...events].reverse().find((e) => e.node === "rejudge");
+  const failure = events.find((e) => e.node === "__error__");
+  if (STATIC_DEMO) return null;
+
+  async function start() {
+    setError(null);
+    try {
+      setJob((await api.rejudge(runId)).job);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="rejudge">
+      <button className="primary" onClick={start} disabled={!!job}>
+        {job ? <><span className="pulse" /> 重新判断中{progress ? ` ${progress.done}/${progress.total}` : "…"}</>
+          : `重新判断这 ${count} 条`}
+      </button>
+      <span className="muted small">只重跑这几条，其他要求的结论不变</span>
+      {(error || failure?.error) && <span className="error-text small">{error ?? failure?.error}</span>}
+    </div>
   );
 }

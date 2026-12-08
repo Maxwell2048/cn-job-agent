@@ -202,7 +202,38 @@ def build_json_llm(settings, resolved=None):
     local_llm = bridge.load(settings.job_rag_home, "local_llm")
     if resolved.cloud:
         register_cloud_adapter(settings.job_rag_home)
-    return local_llm.build_llm(resolved.config)
+    return QuoteSafeLLM(local_llm.build_llm(resolved.config))
+
+
+# A model that writes a plain " inside a Chinese sentence (满足"xx"要求) ends the
+# JSON string there; under json_object decoding the object then closes with the
+# remaining required fields missing, and greedy decoding repeats it on every
+# retry. Seen as 135 of 141 failed evidence judgments with the local model.
+QUOTE_RULE = ("\n\n输出 JSON 时注意：字符串值里如果要写英文双引号，必须转义成 \\\"，否则字符串会提前结束、"
+              "后面的字段全部丢失。自己写的说明文字（如 reason）需要加引号时，用「」代替英文双引号；"
+              "摘录原文时保持原文不变。")
+
+
+class QuoteSafeLLM:
+    """The job_rag adapter with QUOTE_RULE appended to every JSON task's system prompt."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def __setattr__(self, name, value):          # e.g. tests replacing chat_model reach the adapter
+        if name == "inner":
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self.inner, name, value)
+
+    def generate_json(self, task, system_prompt, *args, **kwargs):
+        return self.inner.generate_json(task, system_prompt + QUOTE_RULE, *args, **kwargs)
+
+    def estimate_context(self, task, system_prompt, *args, **kwargs):
+        return self.inner.estimate_context(task, system_prompt + QUOTE_RULE, *args, **kwargs)
 
 
 def tracing_off():

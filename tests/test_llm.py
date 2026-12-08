@@ -83,6 +83,26 @@ def test_json_tasks_go_through_job_rag_starters_adapter(job_rag_home):
     assert adapter.generate_json("ping", "只输出 JSON。", {"say": "ok"}, schema) == {"ok": True}
 
 
+def test_json_tasks_ask_for_quote_safe_strings(job_rag_home):
+    """A bare " inside a Chinese sentence ends the JSON string and drops the remaining
+    fields; every JSON task's system prompt says how to avoid it."""
+    s = settings(llm_provider="deepseek", llm_model="deepseek-chat", llm_api_key="sk-test", job_rag_home=job_rag_home)
+    adapter = llm.build_json_llm(s)
+    seen = []
+
+    class Reply:
+        def invoke(self, messages, **kwargs):
+            seen.append(messages[0].content)
+            return AIMessage(content='{"ok": true}', response_metadata={"finish_reason": "stop"})
+
+    adapter.chat_model = lambda timeout: Reply()
+    schema = {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+    assert adapter.generate_json("ping", "只输出 JSON。", {"say": "ok"}, schema) == {"ok": True}
+    assert seen[0].startswith("只输出 JSON。") and seen[0].endswith(llm.QUOTE_RULE) and "「」" in seen[0]
+    base = adapter.inner.estimate_context("ping", "只输出 JSON。", {"say": "ok"}, schema)
+    assert adapter.estimate_context("ping", "只输出 JSON。", {"say": "ok"}, schema) > base
+
+
 def test_planner_chat_model_uses_the_same_provider():
     chat = llm.build_chat_model(settings(llm_provider="moonshot", llm_model="kimi-model", llm_api_key="k"))
     assert chat.model_name == "kimi-model" and chat.openai_api_base == "https://api.moonshot.cn/v1"
