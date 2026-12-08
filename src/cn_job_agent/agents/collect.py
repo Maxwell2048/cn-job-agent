@@ -51,12 +51,12 @@ def default_max_searches(profile, collectors):
     return per_source * len(collectors)
 
 
-def open_run(database_url, run_id, mode):
+def open_run(database_url, run_id, mode, stats=None):
     """The collection's row, written as soon as it is asked for. The web page opens the collection right after
     starting it, while the work may still wait for a free worker; without the row it showed "没有这次采集"."""
     with session_scope(database_url) as s:
         if s.get(CollectionRun, run_id) is None:
-            s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats={}, trace=[]))
+            s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats=stats or {}, trace=[]))
 
 
 def planned_work(ws, mode):
@@ -86,7 +86,7 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
     http = None
     if collectors is None:
         http = Http()
-        collectors = build_collectors(http, profile.get("cities") or ())
+        collectors = build_collectors(http, profile.get("cities") or (), database_url=url)
     max_searches = max_searches or default_max_searches(profile, collectors)
     emit = (lambda kind, data: on_event(run_id, kind, data)) if on_event else (lambda kind, data: None)
     ws = planner.Workspace(url, collectors, profile, run_id, max_saves=max_saves, max_searches=max_searches,

@@ -68,8 +68,10 @@ SITE_COLLECTORS = [AlibabaCollector, MeituanCollector, JDCollector, KuaishouColl
                    BaiduCollector, PddCollector, OppoCollector, AmazonCollector]
 
 
-def build_collectors(http, cities=()):
-    """`cities` are the profile's target cities; sites that list many employers nationwide (国聘) search only there."""
+def build_collectors(http, cities=(), database_url=None):
+    """`cities` are the profile's target cities; sites that list many employers nationwide (国聘) search only there.
+    With `database_url`, the sites the source-discovery skill found and checked (job_sources, status active) are
+    searched too; a built-in collector with the same key wins."""
     collectors = [TencentCollector(http)]
     collectors += [ZhiyeCollector(http, host, key, name, channels) for host, key, name, channels in ZHIYE_SITES]
     collectors += [ZhiyeCollector(http, host, key, name, channels, base_url=base, portal_id=portal)
@@ -85,9 +87,27 @@ def build_collectors(http, cities=()):
     collectors += [TencentSocialCollector(http), XiaohongshuSocialCollector(http)]
     collectors.append(WorkdayCollector(http, "nvidia.wd5.myworkdayjobs.com", "nvidia", "NVIDIAExternalCareerSite",
                                        "workday:nvidia", "nvidia", "英伟达"))
-    return {c.key: c for c in collectors}
+    found = {c.key: c for c in collectors}
+    if database_url:
+        for collector in discovered_collectors(http, database_url):
+            found.setdefault(collector.key, collector)
+    return found
 
 
-__all__ = ["Http", "ListedJob", "SiteError", "build_collectors", "TencentCollector", "ZhiyeCollector", "FeishuCollector",
+def discovered_collectors(http, database_url):
+    """Collectors for the active sites in job_sources (none when the table is not there yet)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from .. import sources
+    from ..db.session import session_scope
+    try:
+        with session_scope(database_url) as s:
+            rows = sources.active_sources(s)
+            return [c for c in (sources.collector_for(http, row) for row in rows) if c is not None]
+    except SQLAlchemyError:
+        return []
+
+
+__all__ = ["Http", "ListedJob", "SiteError", "build_collectors", "discovered_collectors", "TencentCollector", "ZhiyeCollector", "FeishuCollector",
            "WorkdayCollector", "HustCollector", "IguopinCollector", "TencentSocialCollector", "XiaohongshuSocialCollector",
            "ZHIYE_SITES", "ZHIYE_OWN_DOMAIN", "FEISHU_SITES", "FEISHU_SOCIAL_SITES", "SITE_COLLECTORS"]

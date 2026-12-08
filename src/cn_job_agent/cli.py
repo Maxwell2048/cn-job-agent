@@ -334,6 +334,50 @@ def cmd_collect(args, settings):
     return 0 if outcome.status == "done" else 1
 
 
+def cmd_discover(args, settings):
+    from .agents.discover import discover
+    _out(f"校招来源发现：{args.request}（模式 {args.mode}）……")
+    outcome = discover(settings, args.request, mode=args.mode, max_saves=args.max_saves,
+                       on_event=lambda _id, kind, data: _discover_event(kind, data))
+    from .db.models import CollectionRun
+    from .db.session import session_scope
+    with session_scope(settings.database_url) as session:
+        found = (session.get(CollectionRun, outcome.run_id).stats or {}).get("discovery") or {}
+    _out(f"{outcome.run_id}：{outcome.status}，实际模式 {outcome.mode}；方向 {found.get('field', '')}，"
+         f"关键词 {'、'.join(found.get('keywords') or [])}")
+    for item in found.get("registered") or []:
+        kind = "自动搜索" if item["automatable"] else "人工入口"
+        _out(f"  登记 {item['company']}  {item['key']}  [{kind}]  在招 {item.get('counts') or {}}")
+    missing = [p["company"] for p in found.get("probed") or [] if not p["found"]]
+    if missing:
+        _out(f"  没找到数据源：{'、'.join(missing)}")
+    s = outcome.stats
+    _out(f"搜索 {s.get('searches', 0)} 次，新保存 {s.get('saved', 0)} 个岗位")
+    if outcome.error:
+        _out(f"错误：{outcome.error}")
+    return 0 if outcome.status == "done" else 1
+
+
+def _discover_event(kind, data):
+    if kind == "probe":
+        _out(f"  核对 {data['company']}：" + ("、".join(data["keys"]) if data["found"] else "没有找到"))
+    elif kind == "phase":
+        _out(f"  {data['text']}")
+
+
+def cmd_sources(args, settings):
+    from .db.models import JobSource
+    from .db.session import session_scope
+    with session_scope(settings.database_url) as session:
+        rows = session.scalars(select(JobSource).order_by(JobSource.company_name)).all()
+        if not rows:
+            _out("还没有发现的来源；试试 cn-agent discover 食品科学校招")
+        for r in rows:
+            kind = {"active": "自动搜索", "manual": "人工入口", "disabled": "已停用"}.get(r.status, r.status)
+            _out(f"{r.company_name}  {r.key}  [{kind}]  在招 {r.counts}  方向 {'、'.join(r.fields or [])}  {r.base_url}")
+    return 0
+
+
 def cmd_collections(args, settings):
     from .db.models import CollectionRun
     from .db.session import session_scope
@@ -648,6 +692,12 @@ def build_parser():
     collect.add_argument("--max-saves", type=int, default=50)
     collect.add_argument("--max-searches", type=int, default=None, help="默认每个网站搜索次数 = 岗位关键词数（至少 25）")
     collect.set_defaults(func=cmd_collect)
+    disc = sub.add_parser("discover", help="校招来源发现技能：按专业或方向找企业招聘数据源，核对后登记并搜索")
+    disc.add_argument("request", help="例如：食品科学校招、武汉计算机校招")
+    disc.add_argument("--mode", choices=["auto", "agent", "rules"], default="auto")
+    disc.add_argument("--max-saves", type=int, default=80)
+    disc.set_defaults(func=cmd_discover)
+    sub.add_parser("sources", help="发现技能登记的招聘来源").set_defaults(func=cmd_sources)
     collections = sub.add_parser("collections", help="最近的采集记录")
     collections.add_argument("--limit", type=int, default=10)
     collections.add_argument("--trace", action="store_true", help="显示 Agent 的工具调用过程")

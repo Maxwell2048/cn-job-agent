@@ -120,9 +120,33 @@ export interface CollectionBrief {
   started_at: string | null;
   finished_at: string | null;
   error: string;
+  /** The request of a campus-source discovery run ("食品科学校招"). */
+  query?: string | null;
+}
+
+export interface FoundSource {
+  key: string; platform: string; automatable: boolean; counts: Record<string, number>; site_title?: string;
+}
+
+export interface Discovery {
+  query: string;
+  field?: string;
+  keywords?: string[];
+  cities?: string[];
+  probed?: { company: string; slugs: string[]; urls: string[]; found: FoundSource[] }[];
+  registered?: { key: string; company: string; platform: string; automatable: boolean; counts: Record<string, number>;
+                 url: string }[];
+}
+
+export interface SourceRow {
+  key: string; platform: string; base_url: string; company_key: string; company_name: string; channels: string[];
+  status: string; fields: string[]; counts: Record<string, number>; site_title: string; found_by: string;
+  verified_at: string | null;
 }
 
 export interface CollectionDetail extends CollectionBrief {
+  /** What the campus-source discovery skill probed and kept; null for an ordinary collection. */
+  discovery?: Discovery | null;
   plan: { source: string; keyword: string; hits: number; in_target_city?: number; error?: string }[];
   trace: { type: string; tool?: string; args?: Record<string, unknown>; text?: string; keywords?: string[] }[];
   saved: { posting_id: number; id: string; title: string; reason: string; source: string }[];
@@ -195,8 +219,11 @@ export interface LiveEvent {
   title?: string;
   posting_id?: number;
   mode?: string;
-  sources?: number;
+  sources?: number | null;
   planned_searches?: number | null;
+  company?: string;
+  keys?: string[];
+  key?: string;
 }
 
 export interface Cited { text: string; cites: string[] }
@@ -368,6 +395,8 @@ export const api = {
   collections: () => get<CollectionBrief[]>("/api/collections"),
   collection: (id: string) => get<CollectionDetail>(`/api/collections/${id}`),
   startCollection: (mode: string) => post<{ collection_id: string }>("/api/collections", { mode }),
+  discover: (request: string, mode: string) => post<{ collection_id: string }>("/api/discover", { request, mode }),
+  sources: () => get<SourceRow[]>("/api/sources"),
   companies: (cities: string[] = [], all = false) => {
     const query = new URLSearchParams();
     cities.forEach((c) => query.append("city", c));

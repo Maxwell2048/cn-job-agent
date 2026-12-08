@@ -93,6 +93,11 @@ class CollectBody(BaseModel):
     mode: str = "auto"
 
 
+class DiscoverBody(BaseModel):
+    request: str
+    mode: str = "auto"
+
+
 def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_options=None, workers=2,
                serve_frontend=True):
     settings = settings or get_settings()
@@ -437,13 +442,34 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    @app.post("/api/discover", status_code=202)
+    def start_discovery(body: DiscoverBody):
+        """The campus-source discovery skill: find the companies and recruiting sites for a field, then search them."""
+        try:
+            return {"collection_id": manager.start_discovery(body.request, body.mode)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/sources")
+    def list_sources():
+        """Recruiting sites the discovery skill found and kept: searched ones and manual links."""
+        from .. import sources
+        from ..db.models import JobSource
+        with session_scope(url) as s:
+            return [sources.source_brief(r) for r in s.scalars(select(JobSource).order_by(JobSource.verified_at.desc()))]
+
+    @app.get("/api/skills")
+    def list_skills():
+        from .. import skills
+        return [s.brief() for s in skills.load().values()]
+
     @app.get("/api/collections/{collection_id}")
     def get_collection(collection_id: str):
         with session_scope(url) as s:
             run = s.get(CollectionRun, collection_id)
             if run is None:
                 raise HTTPException(404, "没有这次采集")
-            return views.collection_detail(run)
+            return views.collection_detail(run, s)
 
     @app.get("/api/collections/{collection_id}/events")
     async def collection_events(collection_id: str, start: int = 0):

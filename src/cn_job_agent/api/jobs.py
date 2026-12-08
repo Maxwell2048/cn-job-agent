@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from ..agents import collect as collect_module
+from ..agents import discover as discover_module
 from ..agents import runner
 
 
@@ -124,7 +125,8 @@ class JobManager:
     def _collect(self, collection_id, mode):
         try:
             collect_module.collect(self.settings, mode=mode, database_url=self.toolkit.database_url,
-                                   run_id=collection_id, on_event=self._collection_event, **self.collect_options)
+                                   run_id=collection_id, on_event=self._collection_event,
+                                   **{k: v for k, v in self.collect_options.items() if k != "discover"})
         finally:
             self._finish(collection_id)
 
@@ -136,6 +138,29 @@ class JobManager:
         collect_module.open_run(self.toolkit.database_url, collection_id, mode)
         self.emit(collection_id, {"node": "__start__", "at": _now(), "mode": mode})
         self.futures[collection_id] = self.executor.submit(self._collect, collection_id, mode)
+        return collection_id
+
+    def _discover(self, collection_id, request, mode):
+        try:
+            # Tests pass {"discover": {"http": ..., "builtin": ...}} to keep the skill off the network.
+            options = {k: v for k, v in self.collect_options.items() if k in ("chat_model", "max_saves")}
+            options.update(self.collect_options.get("discover") or {})
+            discover_module.discover(self.settings, request, mode=mode, database_url=self.toolkit.database_url,
+                                     run_id=collection_id, on_event=self._collection_event, **options)
+        finally:
+            self._finish(collection_id)
+
+    def start_discovery(self, request, mode="auto"):
+        """The campus-source discovery skill for one request ("食品科学校招"), as a collection."""
+        if mode not in ("auto", "agent", "rules"):
+            raise ValueError("mode 必须是 auto、agent 或 rules")
+        if not (request or "").strip():
+            raise ValueError("请说明要找哪个方向的校招，例如「食品科学校招」")
+        collection_id = collect_module.new_collection_id()
+        collect_module.open_run(self.toolkit.database_url, collection_id, f"discover-{mode}"[:16],
+                                {"discovery": {"query": request.strip()}})
+        self.emit(collection_id, {"node": "__start__", "at": _now(), "mode": f"discover-{mode}"})
+        self.futures[collection_id] = self.executor.submit(self._discover, collection_id, request.strip(), mode)
         return collection_id
 
     # ---------------------------------------------------------------- materials

@@ -29,8 +29,13 @@ export default function CollectionDetail() {
   const saved = live ? saves.map((e) => ({ posting_id: e.posting_id!, id: "", title: e.title ?? "", reason: "", source: e.source ?? "" }))
     : c.saved;
   const s = c.stats;
-  const sourceName = (key: string) => c.source_names?.[key] ?? label(SOURCE, key);
-  const mode = c.mode === "agent" ? "Agent 模式采集" : c.mode === "rules" ? "规则模式采集" : "采集";
+  // Sites the discovery skill registers during this run are not in source_names yet: name them from the events.
+  const registeredNames = Object.fromEntries(events.filter((e) => e.node === "register" && e.key)
+    .map((e) => [e.key!, e.company ?? e.key!]));
+  const sourceName = (key: string) => c.source_names?.[key] ?? registeredNames[key] ?? label(SOURCE, key);
+  const discovering = c.mode.startsWith("discover");
+  const mode = discovering ? `校招来源发现${c.discovery?.query ? `：${c.discovery.query}` : ""}`
+    : c.mode === "agent" ? "Agent 模式采集" : c.mode === "rules" ? "规则模式采集" : "采集";
   const tone = live ? "live" : TONE[c.status] ?? "none";
 
   return (
@@ -40,7 +45,8 @@ export default function CollectionDetail() {
           <div className="crumb"><Link to="/collections">采集</Link> / <span className="mono">{c.id}</span></div>
           <h1>{mode}</h1>
           <p>{formatTime(c.started_at)} 开始{c.finished_at ? `，用时 ${duration(c.started_at, c.finished_at)}` : ""}。
-            {c.mode === "agent" ? "模型自己决定去哪些来源、搜什么关键词，再挑出符合方向和城市的岗位保存。"
+            {discovering ? "先找这个方向的企业在哪里发校招，逐个核对招聘接口后登记，再在新来源和国聘里搜这个方向的岗位。"
+              : c.mode === "agent" ? "模型自己决定去哪些来源、搜什么关键词，再挑出符合方向和城市的岗位保存。"
               : "按你的岗位方向生成固定关键词，逐个来源搜索，把符合城市的岗位保存下来。"}
             重复的岗位按内容去重，不会再存一次。</p>
         </div>
@@ -49,6 +55,7 @@ export default function CollectionDetail() {
       </header>
       <ErrorBox error={c.error || null} />
       {live && <Progress events={events} sourceName={sourceName} />}
+      {(discovering || live) && <DiscoveryPanel detail={c} events={live ? events : []} />}
 
       <div className="status-line">
         <span><span className="n">{live ? searches.length : s.searches ?? 0}</span><span className="k">次搜索</span></span>
@@ -132,7 +139,11 @@ function Progress({ events, sourceName }: { events: LiveEvent[]; sourceName: (ke
     unit = "个来源";
   }
   const pct = total ? Math.min(99, Math.round((done / total) * 100)) : null;
+  const last = [...events].reverse().find((e) => ["probe", "register", "phase", "search", "begin"].includes(e.node));
   const step = !events.length ? "正在连接…"
+    : last?.node === "probe" ? `正在核对 ${last.company} 的招聘系统`
+    : last?.node === "register" ? `已登记 ${last.company} 的招聘来源`
+    : last?.node === "phase" ? last.text ?? ""
     : !begin ? "准备中：正在加载画像和招聘来源（如果有其他任务在运行，会排队等它结束）"
     : current ? `正在搜索 ${sourceName(current.source ?? "")}「${current.keyword || "全部公告"}」`
     : begin.mode === "agent" ? "模型正在规划要搜的来源和关键词…" : "开始搜索…";
@@ -148,6 +159,50 @@ function Progress({ events, sourceName }: { events: LiveEvent[]; sourceName: (ke
         <span style={pct == null ? undefined : { width: `${Math.max(pct, 2)}%` }} />
       </div>
     </div>
+  );
+}
+
+/** What the discovery skill understood, which companies it checked and which sites it kept. While it runs the
+ *  probes come from the live events; afterwards from the run's record. */
+function DiscoveryPanel({ detail, events }: { detail: Detail; events: LiveEvent[] }) {
+  const d = detail.discovery;
+  const liveProbes = events.filter((e) => e.node === "probe");
+  if (!d && !liveProbes.length) return null;
+  const registered = new Map((d?.registered ?? []).map((r) => [r.key, r]));
+  const rows = d?.probed?.length ? d.probed.map((p) => ({ company: p.company, found: p.found }))
+    : liveProbes.map((e) => ({ company: e.company ?? "", found: (e.keys ?? []).map((key) => ({ key, platform: key.split(":")[0],
+      automatable: ["zhiye", "feishu"].includes(key.split(":")[0]), counts: {} as Record<string, number> })) }));
+  const kept = d?.registered?.length ?? events.filter((e) => e.node === "register").length;
+  return (
+    <section style={{ marginBottom: 26 }}>
+      {d?.field && (
+        <p className="muted small" style={{ marginTop: 0 }}>
+          理解的方向：<b>{d.field}</b>{d.keywords?.length ? ` · 搜索词 ${d.keywords.join("、")}` : ""}
+          {` · 城市 ${d.cities?.length ? d.cities.join("、") : "不限"}`}
+        </p>
+      )}
+      <h3 className="side-h">核对的企业<span className="count">{rows.length} 家 · 登记 {kept} 个来源</span></h3>
+      <ol className="found-rows">
+        {rows.map((row, i) => (
+          <li key={`${row.company}-${i}`}>
+            <span>{row.company}</span>
+            <span className="mono">{row.found.length ? row.found.map((f, j) => {
+              const r = registered.get(f.key);
+              const counts = f.counts?.campus != null ? `（校招在招 ${f.counts.campus}）` : "";
+              return <span key={f.key}>{j ? " · " : ""}{r && !r.automatable
+                ? <>{f.key} → <a href={r.url} target="_blank" rel="noreferrer">{r.url}</a></> : `${f.key}${counts}`}</span>;
+            }) : "猜测的租户名和官网都没有答复"}</span>
+            {row.found.length === 0 ? <span className="tag none">没找到</span>
+              : row.found.some((f) => f.automatable) ? <span className="tag auto">自动搜索</span>
+              : <span className="tag manual">人工入口</span>}
+          </li>
+        ))}
+      </ol>
+      {d?.registered?.some((r) => !r.automatable) && (
+        <p className="muted small">标为「人工入口」的企业用的是 Moka、hotjob 等加密或需要登录的系统，应用不去读它们，
+          网址已经记下，可以自己打开看。</p>
+      )}
+    </section>
   );
 }
 

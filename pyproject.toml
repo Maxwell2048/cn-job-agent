@@ -44,7 +44,7 @@ cn-agent = "cn_job_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cn_job_agent = ["py.typed"]
+cn_job_agent = ["py.typed", "skills/*/SKILL.md", "skills/*/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

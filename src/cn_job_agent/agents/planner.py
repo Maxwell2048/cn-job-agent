@@ -32,13 +32,14 @@ from ..db.session import session_scope
 from . import postings
 
 # Titles the rules mode never keeps, for any job seeker:
-#   - internships (the profile is for graduates; campus cohorts are judged from the degree date);
+#   - internships and part-time student jobs (兼职; the profile is for graduates' full-time roles,
+#     campus cohorts are judged from the degree date);
 #   - test postings the employer marks as not for applying ("测试勿投递").
 # Role types a seeker does not want (e.g. 产品经理) are the seeker's own choice and come from the
 # profile's exclude_titles (2026-12-03). Seniority is not judged from the title at all: "高级" or
 # "架构师" can go with a JD asking for 1-3 years; the screening agent reads the experience in the JD.
 TEST_POSTING = re.compile(r"勿投|测试岗位|测试职位")
-EXCLUDE_TITLE = re.compile(r"实习|intern|" + TEST_POSTING.pattern, re.I)
+EXCLUDE_TITLE = re.compile(r"实习|intern|兼职|" + TEST_POSTING.pattern, re.I)
 
 
 def profile_excluded(title, profile):
@@ -109,7 +110,7 @@ class Workspace:
 
     def in_target_city(self, cities):
         wanted = self.profile.get("cities") or []
-        return not cities or any(w in c for c in cities for w in wanted)
+        return not cities or not wanted or any(w in c for c in cities for w in wanted)
 
     def search_jobs(self, source, keyword, limit=20):
         collector = self.collectors.get(source)

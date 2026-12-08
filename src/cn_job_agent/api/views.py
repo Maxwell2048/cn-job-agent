@@ -138,7 +138,9 @@ def overview(session):
 
 def collection_brief(run):
     return {"id": run.id, "mode": run.mode, "status": run.status, "stats": {k: v for k, v in (run.stats or {}).items()
-                                                                              if k not in ("saved_ids", "changed_ids")},
+                                                                              if k not in ("saved_ids", "changed_ids",
+                                                                                           "discovery")},
+            "query": ((run.stats or {}).get("discovery") or {}).get("query"),
             "started_at": iso(run.started_at), "finished_at": iso(run.finished_at), "error": run.error}
 
 
@@ -150,10 +152,15 @@ def source_names():
             for key, collector in collectors.build_collectors(None, ()).items()}
 
 
-def collection_detail(run):
+def collection_detail(run, session=None):
+    names = dict(source_names())
+    if session is not None:              # sites found by the discovery skill are named from job_sources
+        from ..db.models import JobSource
+        names.update({key: name for key, name in session.execute(select(JobSource.key, JobSource.company_name))
+                      if key not in names})
     return {**collection_brief(run), "plan": run.plan or [], "trace": run.trace or [],
             "saved": (run.stats or {}).get("saved_ids", []), "changed": (run.stats or {}).get("changed_ids", []),
-            "source_names": source_names()}
+            "discovery": (run.stats or {}).get("discovery"), "source_names": names}
 
 
 def insights(session):

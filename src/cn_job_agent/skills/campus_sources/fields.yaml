@@ -1,0 +1,102 @@
+# Built-in knowledge of the campus-source discovery skill: for common fields of study, the words that
+# find their campus postings, and companies whose recruiting site was checked against its live API.
+#
+#   aliases     words in a request ("食品科学校招") that select the field
+#   keywords    searched on each site; titles containing one of them are kept in rules mode
+#   anchors     words of the field itself: a 国聘 posting (any employer) is kept only when its title, JD or
+#               required majors contain one, so "质量管理" at a car maker is not taken for a food job
+#   companies   name, and where its campus postings are:
+#                 zhiye / feishu   tenant on that platform (<tenant>.zhiye.com, <tenant>.jobs.feishu.cn)
+#                 site             its careers page, when the platform is not one the app reads (manual)
+#               checked is the date the tenant answered with open postings and its <title> and postings
+#               showed whose site it is (haitian.zhiye.com is 宁波海天集团, not 海天味业; dongpeng.zhiye.com
+#               is 东鹏控股, the tile maker, not 东鹏饮料). The skill probes again before it registers a site.
+#
+# Without a model the skill uses only this file (and 国聘). With a model, the model adds companies and
+# keywords for fields that are not here, and every site it proposes is probed the same way.
+
+fields:
+  - name: 食品科学与工程
+    aliases: [食品, 食品科学, 食品工程, 食品安全, 食品质量, 营养, 乳品, 酿酒, 饮料, 发酵]
+    keywords: [食品研发, 研发工程师, 研发, 产品开发, 研发管培生, 品控, 品质, 质量, 食品安全, 食安, 工艺, 生产管培生, 生产储干, 包材, 营养, 检验, 检测, 发酵]
+    anchors: [食品, 乳, 饮料, 啤酒, 白酒, 酿酒, 调味, 营养, 发酵, 食安, 烘焙, 肉制品, 粮油, 茶饮]
+    companies:
+      - {name: 蒙牛, zhiye: mengniu, checked: 2026-12-08}
+      - {name: 青岛啤酒, zhiye: tsingtao, checked: 2026-12-08}
+      - {name: 双汇, zhiye: shuanghui, checked: 2026-12-08}
+      - {name: 喜茶, zhiye: heytea, checked: 2026-12-08}
+      - {name: 盐津铺子, zhiye: yanjinpuzi, checked: 2026-12-08}
+      - {name: 统一企业, zhiye: uni-president, checked: 2026-12-08}
+      - {name: 周黑鸭, zhiye: zhouheiya, checked: 2026-12-08}
+      - {name: 良品铺子, zhiye: lppz, checked: 2026-12-08}
+      - {name: 伊利, site: "https://www.yili.com"}
+      - {name: 温氏股份, site: "https://www.wens.com.cn"}
+
+  - name: 生物医药
+    aliases: [生物, 医药, 药学, 制药, 生物医学, 生物工程, 生物技术, 医学检验, 临床, 医疗器械]
+    keywords: [药物研发, 研发, 制剂, 分析, 质量, QA, QC, 临床, 注册, 医学, 生物, 检验, 工艺, 管培生]
+    anchors: [药, 生物, 医学, 医疗, 临床, 检验, 疫苗, 试剂, 细胞]
+    companies:
+      - {name: 药明康德, zhiye: wuxiapptec, checked: 2026-12-08}
+      - {name: 复星医药, zhiye: fosunpharma, checked: 2026-12-08}
+      - {name: 联影医疗, zhiye: united-imaging, checked: 2026-12-08}
+      - {name: 齐鲁制药, zhiye: qilu-pharma, checked: 2026-12-08}
+      - {name: 凯莱英, zhiye: asymchem, checked: 2026-12-08}
+      - {name: 金域医学, zhiye: kingmed, checked: 2026-12-08}
+      - {name: 康龙化成, zhiye: pharmaron, checked: 2026-12-08}
+      - {name: 迈瑞医疗, zhiye: mindray, checked: 2026-11-28}
+
+  - name: 机械与自动化
+    aliases: [机械, 机电, 自动化, 车辆, 汽车, 能源, 动力, 电气, 新能源, 光伏, 电池, 智能制造]
+    keywords: [机械工程师, 结构工程师, 电气工程师, 自动化, 工艺工程师, 设备工程师, 质量工程师, 研发工程师, 电池, 光伏, 管培生]
+    anchors: [机械, 机电, 自动化, 电气, 车辆, 汽车, 动力, 设备, 制造, 电池, 光伏, 新能源]
+    companies:
+      - {name: 三一集团, zhiye: sany, checked: 2026-12-08}
+      - {name: 海天集团（宁波，塑机与机床）, zhiye: haitian, checked: 2026-12-08}
+      - {name: 潍柴, zhiye: weichai, checked: 2026-12-08}
+      - {name: 国轩高科, zhiye: gotion, checked: 2026-12-08}
+      - {name: 汇川技术, zhiye: inovance, checked: 2026-12-08}
+      - {name: 通威, zhiye: tongwei, checked: 2026-12-08}
+      - {name: 欣旺达, zhiye: sunwoda, checked: 2026-11-28}
+      - {name: 石头科技, zhiye: roborock, checked: 2026-11-28}
+      - {name: 宇树科技, zhiye: unitree, checked: 2026-11-28}
+
+  - name: 化学与材料
+    aliases: [化学, 化工, 材料, 高分子, 应用化学, 冶金, 新材料]
+    keywords: [材料, 化学, 研发工程师, 工艺工程师, 高分子, 分析, 检测, 电池材料, 管培生]
+    anchors: [化学, 化工, 材料, 高分子, 聚合, 涂料, 冶金, 电池]
+    companies:
+      - {name: 金发科技, zhiye: kingfa, checked: 2026-12-08}
+      - {name: 华峰集团, zhiye: huafeng, checked: 2026-12-08}
+      - {name: 容百科技, zhiye: ronbay, checked: 2026-12-08}
+      - {name: 国轩高科, zhiye: gotion, checked: 2026-12-08}
+
+  - name: 电子与通信
+    aliases: [电子, 通信, 微电子, 集成电路, 半导体, 光电, 信息工程, 电子信息]
+    keywords: [硬件工程师, 芯片, 集成电路, 射频, 嵌入式, 通信, 工艺工程师, 测试工程师, FPGA, 研发工程师]
+    anchors: [电子, 通信, 芯片, 集成电路, 半导体, 射频, 嵌入式, 硬件, 光电, FPGA]
+    companies:
+      - {name: 长江存储, zhiye: ymtc, checked: 2026-12-08}
+      - {name: 广和通, zhiye: fibocom, checked: 2026-12-08}
+      - {name: 新华三, zhiye: h3c, checked: 2026-11-28}
+      - {name: 大华股份, zhiye: dahua, checked: 2026-11-28}
+      - {name: 传音控股, zhiye: transsion, checked: 2026-11-28}
+      - {name: 中科曙光, zhiye: sugon, checked: 2026-11-28}
+
+  - name: 计算机与软件
+    aliases: [计算机, 软件, 互联网, 人工智能, 数据科学, 大数据, 网络安全, IT, 程序员]
+    keywords: [后端开发, 前端开发, 软件开发, 算法工程师, 测试开发, 数据分析, 大模型, 客户端开发, 运维开发]
+    anchors: [开发, 软件, 算法, 计算机, 数据, 前端, 后端, 测试, 运维, 大模型, 人工智能]
+    companies:
+      - {name: 长江存储, zhiye: ymtc, checked: 2026-12-08}
+      - {name: 科大讯飞, zhiye: iflytek, checked: 2026-11-28}
+      - {name: 新华三, zhiye: h3c, checked: 2026-11-28}
+
+  - name: 金融
+    aliases: [金融, 经济, 会计, 财务, 证券, 保险, 银行, 投资]
+    keywords: [管培生, 投资, 研究, 风控, 财务, 会计, 审计, 金融科技, 客户经理]
+    anchors: [金融, 证券, 银行, 保险, 投资, 基金, 财务, 会计, 审计, 风控]
+    companies:
+      - {name: 国信证券, zhiye: guosen, checked: 2026-11-28}
+      - {name: 中金公司, zhiye: cicc, checked: 2026-11-28}
+      - {name: 中国人寿, zhiye: chinalife, checked: 2026-11-28}

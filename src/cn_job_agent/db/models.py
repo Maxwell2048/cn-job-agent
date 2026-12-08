@@ -12,6 +12,8 @@ agent_runs        one run of the LangGraph job graph over a posting; its
                   thread_id is also the LangGraph checkpoint thread
 requirement_matches  one row per extracted requirement of a run, with the
                   matching agent's verdict and verified evidence quotes
+job_sources       a company recruiting site found by the source-discovery skill and checked
+                  against its live API; active ones are searched like the built-in collectors
 """
 from datetime import date, datetime, timezone
 
@@ -237,3 +239,31 @@ class CollectionRun(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class JobSource(Base):
+    """A company's recruiting site found by the campus-source discovery skill (skills/campus_sources).
+
+    status "active" sites answered a live probe on a platform this app can read anonymously (zhiye,
+    Feishu) and are searched like the built-in collectors. "manual" sites were found but cannot be read
+    without breaking the app's rules (Moka's encrypted API, hotjob, a page that needs a login): they are
+    kept as links for the job seeker to open by hand. "disabled" sites stop being searched.
+    """
+    __tablename__ = "job_sources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True)          # collector key, e.g. "zhiye:mengniu"
+    platform: Mapped[str] = mapped_column(String(16))                   # zhiye | feishu | moka | hotjob | workday | other
+    base_url: Mapped[str] = mapped_column(String(300))
+    tenant: Mapped[str] = mapped_column(String(100), default="")
+    company_key: Mapped[str] = mapped_column(String(64), index=True)
+    company_name: Mapped[str] = mapped_column(String(200))
+    channels: Mapped[list] = mapped_column(JSON, default=list)          # campus | social
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    fields: Mapped[list] = mapped_column(JSON, default=list)            # the requests it was found for ("食品科学")
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)            # open postings at the last probe, per channel
+    site_title: Mapped[str] = mapped_column(String(200), default="")    # the site's own <title>: who it belongs to
+    note: Mapped[str] = mapped_column(Text, default="")
+    found_by: Mapped[str] = mapped_column(String(40), default="")       # discovery run id, or "builtin"
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
