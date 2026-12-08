@@ -51,6 +51,24 @@ def default_max_searches(profile, collectors):
     return per_source * len(collectors)
 
 
+def open_run(database_url, run_id, mode):
+    """The collection's row, written as soon as it is asked for. The web page opens the collection right after
+    starting it, while the work may still wait for a free worker; without the row it showed "没有这次采集"."""
+    with session_scope(database_url) as s:
+        if s.get(CollectionRun, run_id) is None:
+            s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats={}, trace=[]))
+
+
+def planned_work(ws, mode):
+    """How much there is to do, for a progress bar: the sources the plan covers, and for rules mode the searches
+    (every role keyword on each source; a university career site is read once). The agent picks its own
+    keywords, so only its sources are known in advance."""
+    sources = planner.eligible_sources(ws)
+    keywords = len(planner.role_keywords(ws.profile))
+    searches = sum(1 if getattr(ws.collectors[s["source"]], "announcements", False) else keywords for s in sources)
+    return {"mode": mode, "sources": len(sources), "planned_searches": searches if mode == "rules" else None}
+
+
 def collect(settings, mode="auto", database_url=None, collectors=None, chat_model=None, max_saves=50,
             max_searches=None, run_id=None, on_event=None):
     """max_searches defaults to every role keyword (at least 25) per job site, so adding sites or keywords
@@ -59,21 +77,26 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
         raise ValueError("mode 必须是 auto、agent 或 rules")
     url = database_url or settings.database_url
     run_id = run_id or new_collection_id()
-    profile = load_profile(url)
+    open_run(url, run_id, mode)
+    try:
+        profile = load_profile(url)
+    except ValueError as exc:
+        _close_run(url, run_id, mode, "failed", str(exc))
+        raise
     http = None
     if collectors is None:
         http = Http()
         collectors = build_collectors(http, profile.get("cities") or ())
     max_searches = max_searches or default_max_searches(profile, collectors)
-    with session_scope(url) as s:
-        s.add(CollectionRun(id=run_id, mode=mode, status="running", plan=[], stats={}, trace=[]))
+    emit = (lambda kind, data: on_event(run_id, kind, data)) if on_event else (lambda kind, data: None)
     ws = planner.Workspace(url, collectors, profile, run_id, max_saves=max_saves, max_searches=max_searches,
-                           on_event=(lambda kind, data: on_event(run_id, kind, data)) if on_event else None)
+                           on_event=emit)
     trace, used, status, error = [], mode, "done", ""
     try:
         if mode in ("auto", "agent"):
             try:
                 model = chat_model or planner.build_chat_model(settings)
+                emit("begin", planned_work(ws, "agent"))
                 trace += planner.run_agent(ws, model)
                 used = "agent"
             except Exception as exc:  # noqa: BLE001 - model offline, no tool support, or a failed step
@@ -83,6 +106,7 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
                                                           f"{str(exc)[:300]}"})
                 used = "rules"
         if used == "rules":
+            emit("begin", planned_work(ws, "rules"))
             trace += planner.run_rules(ws)
     except Exception as exc:  # noqa: BLE001 - recorded on the run
         status, error = "failed", f"{exc.__class__.__name__}: {exc}"
@@ -96,3 +120,10 @@ def collect(settings, mode="auto", database_url=None, collectors=None, chat_mode
                                                       "changed_ids": ws.changed}, trace
             run.finished_at = datetime.now(timezone.utc)
     return CollectionOutcome(run_id, used, status, ws.stats(), ws.saved, ws.plan, error)
+
+
+def _close_run(database_url, run_id, mode, status, error):
+    with session_scope(database_url) as s:
+        run = s.get(CollectionRun, run_id)
+        run.mode, run.status, run.error = mode, status, error
+        run.finished_at = datetime.now(timezone.utc)

@@ -148,3 +148,17 @@
   .prow-source { grid-template-columns: minmax(0, 1fr); }
   .review-block .from-jd { padding-left: 0; }
 }
+
+/* ---------------------------------------------------------------- collection progress */
+.collect-progress { margin: 4px 0 22px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.collect-progress-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+                         font-size: 13.5px; margin-bottom: 10px; }
+.collect-progress-head .mono { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.collect-progress-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.collect-progress-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--text);
+                               transition: width 400ms var(--ease-out); }
+.collect-progress-bar.indeterminate > span { width: 30%; animation: progress-slide 1.4s ease-in-out infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) {
+  .collect-progress-bar.indeterminate > span { animation: none; width: 100%; opacity: 0.35; }
+}

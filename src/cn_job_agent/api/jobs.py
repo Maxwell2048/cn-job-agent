@@ -132,6 +132,8 @@ class JobManager:
         if mode not in ("auto", "agent", "rules"):
             raise ValueError("mode 必须是 auto、agent 或 rules")
         collection_id = collect_module.new_collection_id()
+        # The row exists before this returns: the page that opens next must find it even while the work waits.
+        collect_module.open_run(self.toolkit.database_url, collection_id, mode)
         self.emit(collection_id, {"node": "__start__", "at": _now(), "mode": mode})
         self.futures[collection_id] = self.executor.submit(self._collect, collection_id, mode)
         return collection_id

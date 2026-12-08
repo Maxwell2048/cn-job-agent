@@ -195,6 +195,8 @@ export interface LiveEvent {
   title?: string;
   posting_id?: number;
   mode?: string;
+  sources?: number;
+  planned_searches?: number | null;
 }
 
 export interface Cited { text: string; cites: string[] }

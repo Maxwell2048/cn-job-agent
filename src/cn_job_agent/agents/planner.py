@@ -245,13 +245,18 @@ def matched_keywords(title, keywords):
     return hits
 
 
+def eligible_sources(ws):
+    """Sites the plan covers: not outside the seeker's campus cohort, and social ones only when wanted."""
+    return [s for s in ws.list_sources() if s["cohort_status"] != eligibility.INELIGIBLE
+            and channel_allowed(s["channel"], ws.profile)]
+
+
 # ---------------------------------------------------------------- rules mode
 def run_rules(ws):
     """Every role keyword on every eligible site. The save budget is shared out per site, so the
     first sites in the list cannot use it all up (with 30 sites, 60 saves used to end at the 9th)."""
     keywords = role_keywords(ws.profile)
-    sources = [s for s in ws.list_sources() if s["cohort_status"] != eligibility.INELIGIBLE
-               and channel_allowed(s["channel"], ws.profile)]
+    sources = eligible_sources(ws)
     ws.per_source = max(3, -(-ws.max_saves // max(1, len(sources))))
     for source in sources:
         if getattr(ws.collectors[source["source"]], "announcements", False):

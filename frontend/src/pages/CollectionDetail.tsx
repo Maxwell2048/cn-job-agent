@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type CollectionDetail as Detail } from "../api";
+import { api, type CollectionDetail as Detail, type LiveEvent } from "../api";
 import { useData, useEventStream } from "../hooks";
 import { Empty, ErrorBox, Loading } from "../components";
 import { SOURCE, duration, formatTime, label } from "../labels";
@@ -48,6 +48,7 @@ export default function CollectionDetail() {
           {live ? "采集中" : c.status === "done" ? "完成" : c.status === "failed" ? "失败" : c.status}</span>
       </header>
       <ErrorBox error={c.error || null} />
+      {live && <Progress events={events} sourceName={sourceName} />}
 
       <div className="status-line">
         <span><span className="n">{live ? searches.length : s.searches ?? 0}</span><span className="k">次搜索</span></span>
@@ -74,11 +75,12 @@ export default function CollectionDetail() {
                 </li>
               ))}
             </ol>
-          ) : <Empty>这次没有新保存的岗位：看过的都已经在库里，或者不在目标城市</Empty>}
+          ) : live ? <Empty>还在搜索，找到合适的岗位会马上出现在这里</Empty>
+            : <Empty>这次没有新保存的岗位：看过的都已经在库里，或者不在目标城市</Empty>}
         </section>
         <section>
           <h3 className="side-h">{c.mode === "agent" ? "Agent 的工具调用" : "执行过程"}</h3>
-          <AgentTrace detail={c} />
+          {live ? <Empty>采集结束后显示完整过程</Empty> : <AgentTrace detail={c} />}
         </section>
       </div>
 
@@ -101,8 +103,50 @@ export default function CollectionDetail() {
               </li>
             ))}
           </ol>
-        ) : <Empty>还没有搜索</Empty>}
+        ) : <Empty>{live ? "正在准备第一次搜索…" : "这次没有搜索"}</Empty>}
       </section>
+    </div>
+  );
+}
+
+/** Where a running collection is: waiting for a worker, preparing, or searching (with how far along).
+ *  Rules mode knows its searches in advance; the agent picks its own keywords, so it counts sources. */
+function Progress({ events, sourceName }: { events: LiveEvent[]; sourceName: (key: string) => string }) {
+  const begins = events.filter((e) => e.node === "begin");
+  const begin = begins[begins.length - 1];
+  const searches = events.filter((e) => e.node === "search");
+  const since = begin ? events.indexOf(begin) : 0;
+  const current = searches[searches.length - 1];
+  const saved = events.filter((e) => e.node === "save").length;
+
+  let done = 0;
+  let total = 0;
+  let unit = "";
+  if (begin?.planned_searches) {
+    done = searches.filter((e) => events.indexOf(e) > since).length;
+    total = begin.planned_searches;
+    unit = "次搜索";
+  } else if (begin?.sources) {
+    done = new Set(searches.filter((e) => events.indexOf(e) > since).map((e) => e.source)).size;
+    total = begin.sources;
+    unit = "个来源";
+  }
+  const pct = total ? Math.min(99, Math.round((done / total) * 100)) : null;
+  const step = !events.length ? "正在连接…"
+    : !begin ? "准备中：正在加载画像和招聘来源（如果有其他任务在运行，会排队等它结束）"
+    : current ? `正在搜索 ${sourceName(current.source ?? "")}「${current.keyword || "全部公告"}」`
+    : begin.mode === "agent" ? "模型正在规划要搜的来源和关键词…" : "开始搜索…";
+
+  return (
+    <div className="collect-progress" role="status" aria-live="polite">
+      <div className="collect-progress-head">
+        <span>{step}</span>
+        <span className="mono">{total ? `${done} / ${total} ${unit}` : ""}{saved ? ` · 已保存 ${saved} 个` : ""}</span>
+      </div>
+      <div className={`collect-progress-bar${pct == null ? " indeterminate" : ""}`}
+           role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
+        <span style={pct == null ? undefined : { width: `${Math.max(pct, 2)}%` }} />
+      </div>
     </div>
   );
 }

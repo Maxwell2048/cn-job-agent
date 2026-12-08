@@ -96,9 +96,29 @@ def test_collection_in_background(client):
     client.manager.wait(collection_id)
     detail = client.get(f"/api/collections/{collection_id}").json()
     assert detail["status"] == "done" and detail["mode"] == "rules"
-    kinds = [e["node"] for e in events(client, f"/api/collections/{collection_id}/events")]
+    stream = events(client, f"/api/collections/{collection_id}/events")
+    kinds = [e["node"] for e in stream]
     assert "search" in kinds and kinds[-1] == "__end__"
+    begin = next(e for e in stream if e["node"] == "begin")       # what the progress bar counts against
+    assert begin["mode"] == "rules" and begin["sources"] >= 1 and begin["planned_searches"] >= 1
+    assert kinds.index("begin") < kinds.index("search")
     assert client.post("/api/collections", json={"mode": "magic"}).status_code == 422
+
+
+def test_collection_is_visible_before_its_worker_starts(client, monkeypatch):
+    """The page opens the collection right after starting it; a queued collection used to answer 404
+    ("没有这次采集", shown in red) until a worker picked it up."""
+    import threading
+    from cn_job_agent.api import jobs
+    gate = threading.Event()
+    monkeypatch.setattr(jobs.collect_module, "collect", lambda *a, **k: gate.wait(10))
+    collection_id = client.post("/api/collections", json={"mode": "rules"}).json()["collection_id"]
+    try:
+        detail = client.get(f"/api/collections/{collection_id}")
+        assert detail.status_code == 200 and detail.json()["status"] == "running"
+    finally:
+        gate.set()
+        client.manager.wait(collection_id)
 
 
 def test_overview_companies_graph_and_insights(client):
