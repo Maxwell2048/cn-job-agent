@@ -2,7 +2,9 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [1.2.2] - 2026-12-09
+
+批准岗位或开始运行后，「等你确认」「还没运行」的数字立刻更新。
 
 ### 修复
 
@@ -83,6 +85,7 @@
 - 对 JD 的每条要求在经历库里检索原文证据，程序逐字校验；拿不准的停在检查点等人决定。
 - 根据匹配结果生成中文简历、打招呼语和面试准备；定时采集和简报；React 网页界面和在线演示。
 
+[1.2.2]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.2.2
 [1.2.1]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Maxwell2048/cn-job-agent/releases/tag/v1.1.0

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cn-job-agent"
-version = "1.2.1"
+version = "1.2.2"
 description = "国内求职 Agent：多 Agent 调度、证据 RAG、PostgreSQL + pgvector"
 readme = "README.md"
 requires-python = ">=3.11"
