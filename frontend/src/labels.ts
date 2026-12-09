@@ -1,7 +1,7 @@
 // Display labels in Chinese for the values the API returns.
 
 export const POSTING_STATUS: Record<string, string> = {
-  new: "待处理", review: "待确认", screened_out: "已筛掉", matched: "已匹配", failed: "失败",
+  new: "待处理", review: "待确认", running: "正在运行", screened_out: "已筛掉", matched: "已匹配", failed: "失败",
 };
 
 export const RUN_STATUS: Record<string, string> = {

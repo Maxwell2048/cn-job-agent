@@ -30,6 +30,11 @@ export default function App() {
   const overview = useData(() => api.overview(), []);
   // Refresh the waiting count in the top bar whenever the page changes.
   useEffect(() => { void overview.reload(); }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ...and every 15 seconds, so runs finishing in the background show up without a click.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) void overview.reload(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = overview.data?.postings.review ?? 0;
 
   return (

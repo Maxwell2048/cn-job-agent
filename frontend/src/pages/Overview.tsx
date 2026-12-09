@@ -59,6 +59,7 @@ export default function Overview() {
       {o && (
         <div className="status-line">
           <Link to="/postings?status=review"><span className={`n${(o.postings.review ?? 0) > 0 ? " warn" : ""}`}>{o.postings.review ?? 0}</span><span className="k">等你确认</span></Link>
+          {(o.postings.running ?? 0) > 0 && <Link to="/postings?status=running"><span className="n"><span className="pulse" /> {o.postings.running}</span><span className="k">正在运行</span></Link>}
           <Link to="/postings?status=matched"><span className="n good">{o.postings.matched ?? 0}</span><span className="k">已匹配</span></Link>
           <Link to="/postings?status=new"><span className="n">{o.postings.new ?? 0}</span><span className="k">还没运行</span></Link>
           <Link to="/postings?status=screened_out"><span className="n">{o.postings.screened_out ?? 0}</span><span className="k">已筛掉</span></Link>

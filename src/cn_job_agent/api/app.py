@@ -113,6 +113,7 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
 
     @asynccontextmanager
     async def lifespan(app):
+        runner.recover_interrupted(url)
         yield
         manager.shutdown()
 

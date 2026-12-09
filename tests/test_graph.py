@@ -196,3 +196,36 @@ def test_rejudge_needs_a_finished_run(world):
     assert outcome.status == "rejected"
     with pytest.raises(ValueError, match="完成了证据匹配"):
         runner.rejudge(toolkit(world), outcome.run_id)
+
+
+def test_posting_counts_move_when_a_run_starts(world):
+    """The posting leaves 还没运行 / 等你确认 as soon as its run starts, not when it ends."""
+    pid = add(world, "全栈开发\n- 要求日语N1\n- Python 开发\n", city="深圳", channel="social")
+    kit = toolkit(world)
+    saver = InMemorySaver()
+    run_id, payload = runner.create_run(kit, pid)
+    with session_scope(world["url"]) as s:
+        assert s.get(JobPosting, pid).status == "running"
+    paused = runner.execute(kit, saver, run_id, payload)
+    assert paused.status == "interrupted"
+    runner.prepare_resume(kit, run_id, approve=True)                      # 批准，继续匹配 clicked
+    with session_scope(world["url"]) as s:
+        assert s.get(JobPosting, pid).status == "running"
+        assert s.get(AgentRun, run_id).status == "running"
+
+
+def test_runs_cut_off_by_closing_the_app_can_be_retried(world):
+    pid = add(world, "后端开发\n- Python 开发\n", city="深圳", channel="social")
+    kit = toolkit(world)
+    saver = InMemorySaver()
+    run_id, payload = runner.create_run(kit, pid)                         # the app closed here
+    assert runner.recover_interrupted(world["url"]) >= 1                 # earlier tests may leave some too
+    with session_scope(world["url"]) as s:
+        run = s.get(AgentRun, run_id)
+        assert run.status == "failed" and "从断点重试" in run.error
+        assert s.get(JobPosting, pid).status == "failed"
+    assert runner.recover_interrupted(world["url"]) == 0
+    runner.prepare_resume(kit, run_id)                                    # 从断点重试
+    assert runner.execute(kit, saver, run_id, payload).status == "done"
+    with session_scope(world["url"]) as s:
+        assert s.get(JobPosting, pid).status == "matched"

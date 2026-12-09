@@ -2,7 +2,7 @@
 
 export type Verdict = "direct" | "related" | "insufficient";
 export type RunStatus = "running" | "interrupted" | "rejected" | "done" | "failed";
-export type PostingStatus = "new" | "review" | "screened_out" | "matched" | "failed";
+export type PostingStatus = "new" | "review" | "running" | "screened_out" | "matched" | "failed";
 export type Severity = "hard" | "soft" | "info";
 
 export interface Counts { direct: number; related: number; insufficient: number; error: number }

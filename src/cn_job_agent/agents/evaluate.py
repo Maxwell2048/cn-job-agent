@@ -29,7 +29,8 @@ from . import crosscheck, screening
 from .graph import load_context
 
 LABELS = ("fit", "no_fit", "unsure")
-STATUS_TO_PREDICTION = {"matched": "recommend", "review": "review", "screened_out": "reject", "failed": "error"}
+STATUS_TO_PREDICTION = {"matched": "recommend", "review": "review", "screened_out": "reject", "failed": "error",
+                        "running": "error"}
 HEADER = """# 评测集：你对每个岗位的判断。label 填 fit（应该推荐）、no_fit（不该推荐）或 unsure（不计入）。
 # fit = 硬性条件满足、岗位方向是你想要的；no_fit = 有硬性条件不满足，或方向不对。note 可写原因。
 # 按岗位编号合并：重新导出不会覆盖已经填好的 label 和 note。这个文件含个人判断，不进 git。

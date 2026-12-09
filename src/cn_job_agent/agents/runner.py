@@ -186,8 +186,10 @@ def create_run(toolkit, posting_id, force=False, auto_approve=False):
     run_id = new_run_id()
     options = {"force": force, "auto_approve": auto_approve}
     with session_scope(toolkit.database_url) as s:
-        if s.get(JobPosting, posting_id) is None:
+        posting = s.get(JobPosting, posting_id)
+        if posting is None:
             raise ValueError(f"没有编号为 {posting_id} 的岗位；用 cn-agent jd list 查看")
+        posting.status = "running"          # counts move at once, not when the run ends
         s.add(AgentRun(id=run_id, posting_id=posting_id, graph_version=job_graph.GRAPH_VERSION,
                        status="running", screening={}, summary={}, versions={"options": options}, trace=[]))
     return run_id, {"run_id": run_id, "posting_id": posting_id, "options": options}
@@ -200,6 +202,25 @@ def execute(toolkit, checkpointer, run_id, payload, on_event=None):
 def start(toolkit, checkpointer, posting_id, force=False, auto_approve=False, on_event=None):
     run_id, payload = create_run(toolkit, posting_id, force, auto_approve)
     return execute(toolkit, checkpointer, run_id, payload, on_event)
+
+
+INTERRUPTED_BY_EXIT = "应用关闭时这次运行还没结束；可以「从断点重试」"
+
+
+def recover_interrupted(database_url):
+    """Runs still marked running when the app starts were cut off when it last closed:
+    mark them failed (the checkpoint lets them be retried) so their postings are not
+    stuck at 正在运行. A run another process finishes later writes its real result."""
+    with session_scope(database_url) as s:
+        runs = s.scalars(select(AgentRun).where(AgentRun.status == "running")).all()
+        for run in runs:
+            run.status, run.error = "failed", INTERRUPTED_BY_EXIT
+            run.finished_at = datetime.now(timezone.utc)
+            s.get(JobPosting, run.posting_id).status = "failed"
+        stuck = s.scalars(select(JobPosting).where(JobPosting.status == "running")).all()
+        for posting in stuck:                     # no run left running for it
+            posting.status = "failed"
+        return len(runs)
 
 
 def pending_postings(database_url, limit):
@@ -230,6 +251,7 @@ def prepare_resume(toolkit, run_id, approve=None):
         if run.status not in ("interrupted", "failed"):
             raise ValueError(f"这个运行的状态是 {run.status}，不需要继续")
         run.status, run.error = "running", ""
+        s.get(JobPosting, run.posting_id).status = "running"
     return Command(resume=approve) if approve is not None else None
 
 

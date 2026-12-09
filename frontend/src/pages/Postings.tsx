@@ -6,10 +6,11 @@ import { Empty, ErrorBox, Loading, Modal } from "../components";
 import { CHANNEL, label } from "../labels";
 import BatchRun from "./BatchRun";
 
-type Status = "" | "review" | "matched" | "new" | "screened_out" | "failed";
+type Status = "" | "review" | "running" | "matched" | "new" | "screened_out" | "failed";
 const FILTERS: { key: Status; label: string; empty: string }[] = [
   { key: "", label: "全部", empty: "还没有岗位：开始一次采集，或者添加一条 JD" },
   { key: "review", label: "等你确认", empty: "没有停下来等你的岗位" },
+  { key: "running", label: "正在运行", empty: "现在没有在运行的岗位" },
   { key: "matched", label: "已匹配", empty: "还没有匹配完的岗位" },
   { key: "new", label: "还没运行", empty: "所有岗位都已经运行过" },
   { key: "screened_out", label: "已筛掉", empty: "没有被筛掉的岗位" },
@@ -20,6 +21,7 @@ const FILTERS: { key: Status; label: string; empty: string }[] = [
 const STATE: Record<string, { tone: string; text: string }> = {
   matched: { tone: "good", text: "已匹配" }, review: { tone: "warn", text: "等你确认" },
   screened_out: { tone: "bad", text: "已筛掉" }, failed: { tone: "bad", text: "失败" }, new: { tone: "none", text: "还没运行" },
+  running: { tone: "none", text: "正在运行" },
 };
 
 export default function Postings() {
@@ -63,7 +65,7 @@ export default function Postings() {
 
       <div className="plist-tools">
         <div className="plist-filters" role="tablist" aria-label="按状态筛选">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => f.key !== "running" || count("running") > 0 || status === "running").map((f) => (
             <button key={f.key} role="tab" aria-selected={status === f.key} className={status === f.key ? "on" : ""}
                     onClick={() => setParam("status", f.key)}>
               {f.key && <i className={`dot ${STATE[f.key]?.tone ?? "none"}`} aria-hidden="true" />}
@@ -114,7 +116,7 @@ function PostingRow({ p, index }: { p: PostingBrief; index: number }) {
             </span>
             <small>{run?.required_total ? `必需 ${run.required_covered}/${run.required_total} 有证据` : `${total} 条要求`}</small>
           </> : <small className="faint">{{ new: "还没运行", review: "你确认后才匹配", screened_out: "筛掉了，不匹配",
-                                          failed: "运行失败" }[p.status as string] ?? "没有匹配"}</small>}
+                                          failed: "运行失败", running: "正在筛选和匹配…" }[p.status as string] ?? "没有匹配"}</small>}
         </span>
         <span className={`prow-state ${state.tone}`}><i className={`dot ${state.tone}`} aria-hidden="true" />{state.text}</span>
       </Link>
