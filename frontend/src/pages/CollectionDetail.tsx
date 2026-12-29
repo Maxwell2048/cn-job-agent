@@ -33,8 +33,10 @@ export default function CollectionDetail() {
   const registeredNames = Object.fromEntries(events.filter((e) => e.node === "register" && e.key)
     .map((e) => [e.key!, e.company ?? e.key!]));
   const sourceName = (key: string) => c.source_names?.[key] ?? registeredNames[key] ?? label(SOURCE, key);
-  const discovering = c.mode.startsWith("discover");
-  const mode = discovering ? `校招来源发现${c.discovery?.query ? `：${c.discovery.query}` : ""}`
+  const exploring = c.mode.startsWith("explore");
+  const discovering = c.mode.startsWith("discover") || exploring;
+  const mode = exploring ? `按经历找岗位${c.query ? `：${c.query}` : ""}`
+    : discovering ? `校招来源发现${c.discovery?.query ? `：${c.discovery.query}` : ""}`
     : c.mode === "agent" ? "Agent 模式采集" : c.mode === "rules" ? "规则模式采集" : "采集";
   const tone = live ? "live" : TONE[c.status] ?? "none";
 
@@ -45,7 +47,8 @@ export default function CollectionDetail() {
           <div className="crumb"><Link to="/collections">采集</Link> / <span className="mono">{c.id}</span></div>
           <h1>{mode}</h1>
           <p>{formatTime(c.started_at)} 开始{c.finished_at ? `，用时 ${duration(c.started_at, c.finished_at)}` : ""}。
-            {discovering ? "先找这个方向的企业在哪里发校招，逐个核对招聘接口后登记，再在新来源和国聘里搜这个方向的岗位。"
+            {exploring ? "先为这些方向找新企业，核对并登记它们的招聘网站，再在所有来源里搜索，按你做过的事挑岗位。"
+              : discovering ? "先找这个方向的企业在哪里发校招，逐个核对招聘接口后登记，再在新来源和国聘里搜这个方向的岗位。"
               : c.mode === "agent" ? "模型自己决定去哪些来源、搜什么关键词，再挑出符合方向和城市的岗位保存。"
               : "按你的岗位方向生成固定关键词，逐个来源搜索，把符合城市的岗位保存下来。"}
             重复的岗位按内容去重，不会再存一次。</p>
@@ -86,7 +89,7 @@ export default function CollectionDetail() {
             : <Empty>这次没有新保存的岗位：看过的都已经在库里，或者不在目标城市</Empty>}
         </section>
         <section>
-          <h3 className="side-h">{c.mode === "agent" ? "Agent 的工具调用" : "执行过程"}</h3>
+          <h3 className="side-h">{c.mode.endsWith("agent") ? "Agent 的工具调用" : "执行过程"}</h3>
           {live ? <Empty>采集结束后显示完整过程</Empty> : <AgentTrace detail={c} />}
         </section>
       </div>
@@ -233,7 +236,7 @@ function AgentTrace({ detail }: { detail: Detail }) {
         <li key={i}>
           <span className="t num">{i + 1}</span>
           <span><b>{step.type === "tool_call" ? `调用 ${step.tool}` : step.type === "tool_result" ? `${step.tool} 返回`
-            : step.type === "answer" ? "Agent 总结" : step.type === "fallback" ? "改用规则模式" : "规则计划"}</b>
+            : step.type === "answer" ? "Agent 总结" : step.type === "fallback" ? "改用规则模式" : step.type === "directions" ? "推荐方向" : "规则计划"}</b>
             <span className="args">{step.args ? JSON.stringify(step.args) : step.text ?? (step.keywords ?? []).join("、")}</span></span>
         </li>
       ))}

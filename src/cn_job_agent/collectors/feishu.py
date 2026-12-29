@@ -12,6 +12,8 @@ Social portals have their own website-path per tenant: ByteDance's is
 `society` (checked 2026-12-02; `social` answers "site not exist"), and its
 job pages live under /experienced/, so `page_path` is separate from `portal`.
 """
+import threading
+
 from .base import ListedJob, SiteError, compose_jd, millis_to_date, norm_cities, strip_html
 
 PAGE_SIZE = 20
@@ -29,19 +31,23 @@ class FeishuCollector:
         self.channel = "campus" if portal == "campus" else "social"
         self.label = company_name if self.channel == "campus" else f"{company_name}社招"
         self._token = None
+        self._token_lock = threading.Lock()
 
     def _headers(self):
         return {"website-path": self.portal, "portal-channel": "saas-career", "portal-platform": "pc",
                 "accept-language": "zh-CN", "Content-Type": "application/json"}
 
     def _csrf(self):
-        if self._token is None:
-            data = self.http.request("POST", f"{self.base}/api/v1/csrf/token", json={"portal_entrance": 1},
-                                     headers=self._headers())
-            self._token = ((data or {}).get("data") or {}).get("token")
-            if not self._token:
-                raise SiteError(f"{self.company_name}没有返回 CSRF 令牌：{data}")
-        return self._token
+        # The token belongs to the session cookie that came with it. The agent searches several keywords at once:
+        # without the lock each thread fetched its own token, and all but the last were refused (HTTP 405).
+        with self._token_lock:
+            if self._token is None:
+                data = self.http.request("POST", f"{self.base}/api/v1/csrf/token", json={"portal_entrance": 1},
+                                         headers=self._headers())
+                self._token = ((data or {}).get("data") or {}).get("token")
+                if not self._token:
+                    raise SiteError(f"{self.company_name}没有返回 CSRF 令牌：{data}")
+            return self._token
 
     def search(self, keyword, limit=40):
         jobs, offset = [], 0

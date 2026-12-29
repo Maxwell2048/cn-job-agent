@@ -138,6 +138,20 @@ export interface Discovery {
                  url: string }[];
 }
 
+/** A job direction proposed from the experiences library. */
+export interface Direction {
+  label: string;
+  fit: "strong" | "possible";
+  why: string;
+  keywords: string[];
+  /** Keywords the profile does not search for yet. */
+  new_keywords: string[];
+  evidence: { id: string; project: string; section: string }[];
+}
+
+export interface Suggestion { directions: Direction[]; created_at: string; model: string; stale: boolean }
+export type PickedDirection = Pick<Direction, "label" | "keywords" | "why">;
+
 export interface SourceRow {
   key: string; platform: string; base_url: string; company_key: string; company_name: string; channels: string[];
   status: string; fields: string[]; counts: Record<string, number>; site_title: string; found_by: string;
@@ -147,6 +161,8 @@ export interface SourceRow {
 export interface CollectionDetail extends CollectionBrief {
   /** What the campus-source discovery skill probed and kept; null for an ordinary collection. */
   discovery?: Discovery | null;
+  /** The directions of a run started from the experiences library; empty for other runs. */
+  directions?: PickedDirection[];
   plan: { source: string; keyword: string; hits: number; in_target_city?: number; error?: string }[];
   trace: { type: string; tool?: string; args?: Record<string, unknown>; text?: string; keywords?: string[] }[];
   saved: { posting_id: number; id: string; title: string; reason: string; source: string }[];
@@ -413,6 +429,11 @@ export const api = {
   collection: (id: string) => get<CollectionDetail>(`/api/collections/${id}`),
   startCollection: (mode: string) => post<{ collection_id: string }>("/api/collections", { mode }),
   discover: (request: string, mode: string) => post<{ collection_id: string }>("/api/discover", { request, mode }),
+  directions: () => (STATIC_DEMO ? Promise.resolve({ suggestion: null })
+    : get<{ suggestion: Suggestion | null }>("/api/directions")),
+  proposeDirections: () => post<{ job: string }>("/api/directions", {}),
+  explore: (directions: PickedDirection[], addToProfile: boolean) =>
+    post<{ collection_id: string }>("/api/explore", { directions, add_to_profile: addToProfile }),
   sources: () => get<SourceRow[]>("/api/sources"),
   companies: (cities: string[] = [], all = false) => {
     const query = new URLSearchParams();

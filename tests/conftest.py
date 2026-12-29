@@ -216,6 +216,22 @@ def world(pg_url, fake_embedder, tmp_path):
     return {"url": pg_url, "embedder": fake_embedder, "outputs": tmp_path}
 
 
+@pytest.fixture
+def seeker(pg_url):
+    """A 北京 campus profile and no discovered sites yet (test_discover, test_explore)."""
+    from cn_job_agent.db.models import Company, JobPosting, JobSource
+    from cn_job_agent.db.session import session_scope
+    from cn_job_agent.seed.loader import ProfileIn, load_profile
+    with session_scope(pg_url) as s:
+        s.query(JobPosting).filter(JobPosting.source.in_(["iguopin", "zhiye:mengniu"])).delete()
+        s.query(JobSource).delete()
+        s.query(Company).filter(Company.note.like("%校招来源发现%")).delete(synchronize_session=False)
+        load_profile(s, ProfileIn.model_validate({
+            "roles": [{"key": "agent", "label": "Agent 开发", "keywords": ["Agent"]}],
+            "cities": ["北京"], "channels": ["campus"], "testamur_month": "2026-08"}))
+    return pg_url
+
+
 # ---------------------------------------------------------------- fictional library for the materials and interview tests
 @pytest.fixture
 def library(tmp_path, pg_url, job_rag_home):

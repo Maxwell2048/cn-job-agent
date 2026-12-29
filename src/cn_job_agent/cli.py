@@ -10,6 +10,9 @@
     cn-agent companies [--city 武汉] [--all]   programmes with cohort eligibility for the profile
     cn-agent setup                  db upgrade + seed + profile + index
 
+    cn-agent directions             read the experiences library and propose job directions
+    cn-agent explore [--pick 1,3]   find new companies and postings for those directions
+
     cn-agent jd add [--file F | --stdin | --clipboard] [--title --company --city --url --channel]
     cn-agent jd list | jd show ID
     cn-agent run ID [--approve-review] [--force]      screen + match one posting (LangGraph)
@@ -386,11 +389,59 @@ def cmd_discover(args, settings):
     return 0 if outcome.status == "done" else 1
 
 
+def cmd_directions(args, settings):
+    from .agents import suggest
+    from .agents.collect import load_profile
+    from .agents.matching import build_llm
+    _out("正在读经历库……")
+    result = suggest.suggest(settings, build_llm(settings), load_profile(settings.database_url))
+    for i, d in enumerate(result["directions"], 1):
+        _out(f"{i}. {d['label']}  [{'很匹配' if d['fit'] == 'strong' else '可以试投'}]")
+        _out(f"   {d['why']}")
+        _out(f"   关键词：{'、'.join(d['keywords'])}" + (f"（画像里没有：{'、'.join(d['new_keywords'])}）"
+                                                    if d["new_keywords"] else ""))
+        _out(f"   依据：{'；'.join(e['project'] + ' › ' + e['section'] for e in d['evidence'])}")
+    _out("按这些方向找企业和岗位：cn-agent explore（--pick 1,3 只找其中几个）")
+    return 0
+
+
+def cmd_explore(args, settings):
+    from .agents import suggest
+    from .agents.explore import explore
+    directions = None
+    if args.pick:
+        last = suggest.latest(settings)
+        if last is None:
+            _out("还没有推荐过方向；先运行 cn-agent directions")
+            return 1
+        try:
+            directions = [last["directions"][int(n) - 1] for n in args.pick.replace("，", ",").split(",") if int(n) > 0]
+        except (ValueError, IndexError):
+            _out(f"--pick 要写 1 到 {len(last['directions'])} 之间的编号，用逗号分开")
+            return 1
+    outcome = explore(settings, directions, mode=args.mode, max_saves=args.max_saves,
+                      on_event=lambda _id, kind, data: _discover_event(kind, data))
+    s = outcome.stats
+    _out(f"{outcome.run_id}：{outcome.status}，实际模式 {outcome.mode}")
+    _out(f"搜索 {s.get('searches', 0)} 次，看到 {s.get('seen', 0)} 个岗位，新保存 {s.get('saved', 0)} 个")
+    for item in outcome.saved:
+        _out(f"  岗位 {item['posting_id']} · {item['title']}  [{item['source']}]  {item.get('reason') or ''}")
+    if outcome.error:
+        _out(f"错误：{outcome.error}")
+    if outcome.saved:
+        _out("处理新岗位：cn-agent run --pending")
+    return 0 if outcome.status == "done" else 1
+
+
 def _discover_event(kind, data):
     if kind == "probe":
         _out(f"  核对 {data['company']}：" + ("、".join(data["keys"]) if data["found"] else "没有找到"))
     elif kind == "phase":
         _out(f"  {data['text']}")
+    elif kind == "directions":
+        _out(f"  方向：{'、'.join(d['label'] for d in data['directions'])}")
+    elif kind == "register":
+        _out(f"  登记 {data['company']}  {data['key']}")
 
 
 def cmd_sources(args, settings):
@@ -729,6 +780,12 @@ def build_parser():
     disc.add_argument("--mode", choices=["auto", "agent", "rules"], default="auto")
     disc.add_argument("--max-saves", type=int, default=80)
     disc.set_defaults(func=cmd_discover)
+    sub.add_parser("directions", help="读经历库，推荐适合你的岗位方向和关键词").set_defaults(func=cmd_directions)
+    expl = sub.add_parser("explore", help="按经历找岗位：推荐方向、找新企业、在所有来源里搜索")
+    expl.add_argument("--pick", default="", help="只找上次推荐的第几个方向，例如 1,3；不写就重新推荐并全部搜索")
+    expl.add_argument("--mode", choices=["auto", "agent", "rules"], default="auto")
+    expl.add_argument("--max-saves", type=int, default=100)
+    expl.set_defaults(func=cmd_explore)
     sub.add_parser("sources", help="发现技能登记的招聘来源").set_defaults(func=cmd_sources)
     collections = sub.add_parser("collections", help="最近的采集记录")
     collections.add_argument("--limit", type=int, default=10)

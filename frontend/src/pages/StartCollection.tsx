@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useData } from "../hooks";
 import { ErrorBox, Modal } from "../components";
+import ExploreTab from "./ExploreTab";
 
 const MODES = [
   { key: "auto", title: "自动", text: "模型可用且支持工具调用就用 Agent 模式，否则改用规则模式" },
@@ -19,7 +20,7 @@ const DISCOVER_MODES = [
 const EXAMPLES = ["食品科学校招", "计算机校招", "生物医药校招", "武汉机械校招", "全国化学材料校招"];
 
 export default function StartCollection({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<"profile" | "discover">("profile");
+  const [tab, setTab] = useState<"profile" | "explore" | "discover">("profile");
   const [mode, setMode] = useState("auto");
   const [request, setRequest] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -45,12 +46,15 @@ export default function StartCollection({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="采集岗位" onClose={onClose}>
       <div className="setup-tabs" role="tablist" aria-label="采集方式" style={{ marginBottom: 14 }}>
-        <button role="tab" aria-selected={!discover} className={!discover ? "active" : ""} onClick={() => setTab("profile")}>
-          按画像采集</button>
+        <button role="tab" aria-selected={tab === "profile"} className={tab === "profile" ? "active" : ""}
+                onClick={() => setTab("profile")}>按画像采集</button>
+        <button role="tab" aria-selected={tab === "explore"} className={tab === "explore" ? "active" : ""}
+                onClick={() => setTab("explore")}>按我的经历找</button>
         <button role="tab" aria-selected={discover} className={discover ? "active" : ""} onClick={() => setTab("discover")}>
           按专业方向找新企业</button>
       </div>
 
+      {tab === "explore" && profile ? <ExploreTab onClose={onClose} /> : <>
       {discover ? (
         <>
           <p className="muted" style={{ marginTop: 0 }}>
@@ -98,6 +102,7 @@ export default function StartCollection({ onClose }: { onClose: () => void }) {
         <button className="primary" onClick={start} disabled={busy || !profile || (discover && !request.trim())}>
           {busy ? "正在开始…" : discover ? "开始发现" : "开始采集"}</button>
       </div>
+      </>}
     </Modal>
   );
 }

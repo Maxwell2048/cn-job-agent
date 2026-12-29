@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 
 from ..agents import collect as collect_module
 from ..agents import discover as discover_module
+from ..agents import explore as explore_module
 from ..agents import runner
+from ..agents import suggest as suggest_module
 
 
 def _now():
@@ -163,6 +165,50 @@ class JobManager:
                                 {"discovery": {"query": request.strip()}})
         self.emit(collection_id, {"node": "__start__", "at": _now(), "mode": f"discover-{mode}"})
         self.futures[collection_id] = self.executor.submit(self._discover, collection_id, request.strip(), mode)
+        return collection_id
+
+    # ---------------------------------------------------------------- jobs from the seeker's own experiences
+    def _suggest(self, key):
+        try:
+            profile = collect_module.load_profile(self.toolkit.database_url)
+            result = suggest_module.suggest(self.settings, self.toolkit.get_llm(), profile, self.toolkit.outputs_dir)
+            self.emit(key, {"node": "suggested", "at": _now(), "directions": result["directions"]})
+        except Exception as exc:  # noqa: BLE001 - shown in the UI
+            text = str(exc) if isinstance(exc, ValueError) else f"{exc.__class__.__name__}: {exc}"
+            self.emit(key, {"node": "__error__", "at": _now(), "error": text})
+        finally:
+            self._finish(key)
+
+    def start_suggestion(self):
+        """Read the experiences library and propose job directions; returns the event key."""
+        collect_module.load_profile(self.toolkit.database_url)          # no profile yet: say so now
+        key = f"s-{datetime.now(timezone.utc):%Y%m%d%H%M%S%f}"
+        self.emit(key, {"node": "__start__", "at": _now()})
+        self.futures[key] = self.executor.submit(self._suggest, key)
+        return key
+
+    def _explore(self, collection_id, directions, mode):
+        try:
+            options = {k: v for k, v in self.collect_options.items() if k in ("chat_model", "max_saves")}
+            options.update(self.collect_options.get("discover") or {})
+            explore_module.explore(self.settings, directions, mode=mode, database_url=self.toolkit.database_url,
+                                   get_llm=self.toolkit.get_llm, run_id=collection_id,
+                                   outputs_dir=self.toolkit.outputs_dir, on_event=self._collection_event, **options)
+        finally:
+            self._finish(collection_id)
+
+    def start_exploration(self, directions=None, mode="auto", add_to_profile=False):
+        """Find companies and postings for these directions (None: propose them first), as a collection."""
+        if mode not in explore_module.MODES:
+            raise ValueError("mode 必须是 auto、agent 或 rules")
+        url = self.toolkit.database_url
+        directions = explore_module.normalize(directions, collect_module.load_profile(url))
+        if add_to_profile and directions:
+            suggest_module.add_to_profile(url, directions)
+        collection_id = collect_module.new_collection_id()
+        collect_module.open_run(url, collection_id, f"explore-{mode}", {"directions": directions})
+        self.emit(collection_id, {"node": "__start__", "at": _now(), "mode": f"explore-{mode}"})
+        self.futures[collection_id] = self.executor.submit(self._explore, collection_id, directions, mode)
         return collection_id
 
     # ---------------------------------------------------------------- materials

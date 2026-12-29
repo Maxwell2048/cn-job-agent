@@ -74,7 +74,8 @@ def test_json_tasks_go_through_job_rag_starters_adapter(job_rag_home):
             self.contents = contents
 
         def invoke(self, messages, **kwargs):
-            assert kwargs["response_format"] == {"type": "json_object"}
+            # job_rag_starter may send the schema itself on a retry (json_schema), to force every field
+            assert kwargs["response_format"]["type"] in ("json_object", "json_schema")
             return AIMessage(content=self.contents.pop(0), response_metadata={"finish_reason": "stop"})
 
     replies = Reply(["不是 JSON", '{"ok": true}'])          # the first answer is retried with a correction

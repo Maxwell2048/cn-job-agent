@@ -11,9 +11,8 @@ from cn_job_agent import skills, sources
 from cn_job_agent.agents import discover as discover_module
 from cn_job_agent.collectors import Http, build_collectors
 from cn_job_agent.config import get_settings
-from cn_job_agent.db.models import CollectionRun, Company, JobPosting, JobSource
+from cn_job_agent.db.models import CollectionRun, Company, JobSource
 from cn_job_agent.db.session import session_scope
-from cn_job_agent.seed.loader import ProfileIn, load_profile
 
 # ---------------------------------------------------------------- a fake web
 MENGNIU = [  # (id, title, category id, cities)
@@ -148,18 +147,6 @@ def test_request_parsing(request_text, field, cities, bare):
 
 
 # ---------------------------------------------------------------- with the database
-@pytest.fixture
-def seeker(pg_url):
-    with session_scope(pg_url) as s:
-        s.query(JobPosting).filter(JobPosting.source.in_(["iguopin", "zhiye:mengniu"])).delete()
-        s.query(JobSource).delete()
-        s.query(Company).filter(Company.note.like("%校招来源发现%")).delete(synchronize_session=False)
-        load_profile(s, ProfileIn.model_validate({
-            "roles": [{"key": "agent", "label": "Agent 开发", "keywords": ["Agent"]}],
-            "cities": ["北京"], "channels": ["campus"], "testamur_month": "2026-08"}))
-    return pg_url
-
-
 def only_food(monkeypatch):
     """The built-in food field cut to three companies, so a run probes a known, small set."""
     food = next(f for f in skills.campus_fields() if f["name"] == "食品科学与工程")

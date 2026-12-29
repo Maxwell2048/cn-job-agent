@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import tool
+from langgraph.errors import GraphRecursionError
 from sqlalchemy import select
 
 from .. import geo, skills, sources
@@ -42,6 +43,16 @@ def field_for(request):
         if hits:
             scored.append((max(len(a) for a in hits), item))
     return [item for _, item in sorted(scored, key=lambda x: -x[0])]
+
+
+def fields_for_directions(directions):
+    """The built-in fields that share search words with the directions, most shared words first: a label such
+    as "Agent / 大模型应用开发" names no field, but its job titles are those of 计算机与软件."""
+    wanted = {k.lower() for d in directions for k in d.get("keywords") or []}
+    labels = "、".join(d["label"] for d in directions)
+    scored = [(len(wanted & {k.lower() for k in f.get("keywords") or []})
+               + sum(a in labels for a in f.get("aliases") or []), f) for f in skills.campus_fields()]
+    return [f for n, f in sorted(scored, key=lambda x: -x[0]) if n]
 
 
 def request_cities(request):
@@ -87,25 +98,31 @@ class FieldFilter:
         return self.inner.detail(job)
 
 
+MAX_MISSES = 2          # guesses for one company before it is given up (the skill's "最多试两轮")
+
+
 class Discovery:
     """State shared by the skill's tools for one request."""
 
     def __init__(self, database_url, http, request, profile, run_id, on_event=None, max_probes=40, max_saves=80,
-                 max_searches=200, builtin=None):
+                 max_searches=200, builtin=None, directions=None):
         self.database_url = database_url
         self.http = http
         self.request = request
         self.run_id = run_id
         self.on_event = on_event or (lambda kind, data: None)
         self.max_probes = max_probes
-        self.fields = field_for(request)
+        self.fields = fields_for_directions(directions) if directions else field_for(request)
         self.field_name = self.fields[0]["name"] if self.fields else bare_field(request)
         # Cities named in the request win; "全国" means anywhere; otherwise the profile's target cities.
         cities = [] if NATIONWIDE.search(request or "") else request_cities(request) or list(profile.get("cities") or [])
         keywords = list(dict.fromkeys(k for f in self.fields[:1] for k in f.get("keywords") or [])) or [bare_field(request)]
+        roles, excluded = [{"key": "discover", "label": self.field_name, "keywords": keywords}], []
+        if directions:            # agents/explore.py: directions proposed from the seeker's own experiences
+            self.field_name = "、".join(x["label"] for x in directions)
+            roles, excluded = list(directions), profile.get("exclude_titles") or []
         # The search looks for this field's jobs, not the profile's own roles; cohort dates stay the profile's.
-        self.profile = {**profile, "roles": [{"key": "discover", "label": self.field_name, "keywords": keywords}],
-                        "cities": cities, "channels": ["campus"], "exclude_titles": []}
+        self.profile = {**profile, "roles": roles, "cities": cities, "channels": ["campus"], "exclude_titles": excluded}
         self.builtin = builtin if builtin is not None else build_collectors(None, ())
         iguopin = IguopinCollector(http, cities)
         anchors = [a for f in self.fields[:1] for a in f.get("anchors") or []]
@@ -152,7 +169,10 @@ class Discovery:
 
     def probe_company(self, company, slugs=(), urls=()):
         if len(self.probed) >= self.max_probes:
-            return {"error": f"本次最多核对 {self.max_probes} 家企业，已用完；请开始搜索"}
+            return {"error": f"本次最多核对 {self.max_probes} 家企业，已用完；请进行下一步"}
+        misses = sum(1 for p in self.probed if p["company"] == company and not p["found"])
+        if misses >= MAX_MISSES:
+            return {"error": f"「{company}」已经试过 {misses} 次都没有找到，不要再试，换别的企业"}
         found = sources.probe(self.http, company, slugs, urls)
         rows = []
         for item in found:
@@ -195,15 +215,25 @@ class Discovery:
         self.on_event("register", entry)
         return {"registered": entry, "searchable": collector is not None}
 
+    def register_named(self):
+        """Register what was found and not yet registered, when the site's own title names the company: the model
+        may run out of steps between finding a site and keeping it."""
+        kept = {r["key"] for r in self.registered}
+        for probe_id, (company, found) in list(self.probes.items()):
+            if found.key not in kept and found.key not in self.builtin and names_company(found.site_title, company):
+                kept.add(found.key)
+                self.register_source(probe_id, company)
+
     # ---------------------------------------------------------------- record
     def summary(self):
-        return {"query": self.request, "field": self.field_name, "keywords": self.profile["roles"][0]["keywords"],
+        return {"query": self.request, "field": self.field_name,
+                "keywords": list(dict.fromkeys(k for r in self.profile["roles"] for k in r["keywords"])),
                 "cities": self.profile["cities"], "probed": self.probed, "registered": self.registered}
 
 
 # ---------------------------------------------------------------- rules mode
-def run_rules(d):
-    """The matching field's companies from fields.yaml, probed again and registered; then a rules search."""
+def register_known(d):
+    """The matching field's companies from fields.yaml, probed again and registered."""
     hints = d.field_hints()
     d.on_event("phase", {"text": f"方向：{d.field_name}" + ("（内置知识）" if hints["matched"] else "（内置知识里没有，只搜国聘）")})
     for item in (hints.get("fields") or [])[:1]:
@@ -213,13 +243,21 @@ def run_rules(d):
             result = d.probe_company(company["name"], slugs, urls)
             for row in result.get("found") or []:
                 d.register_source(row["probe_id"], company["name"])
+
+
+def run_rules(d):
+    """The built-in companies of the matching field, then a rules search of their sites and 国聘."""
+    register_known(d)
     d.on_event("begin", {"mode": "rules", "sources": len(d.ws.collectors),
                          "planned_searches": len(d.ws.collectors) * len(planner.role_keywords(d.profile))})
     return planner.run_rules(d.ws)            # its trace entry already lists the keywords
 
 
 # ---------------------------------------------------------------- agent mode
-def build_tools(d):
+SEARCH_TOOLS = ("search_jobs", "save_jobs")
+
+
+def build_tools(d, search=True):
     @tool
     def field_hints() -> str:
         """The built-in knowledge for this request: matching fields, their search keywords and companies whose
@@ -261,7 +299,8 @@ def build_tools(d):
 
     tools = {t.name: t for t in (field_hints, known_sources, probe_company, find_employers, register_source,
                                  search_jobs, save_jobs)}
-    return [tools[name] for name in skills.get(SKILL).tools if name in tools]
+    return [tools[name] for name in skills.get(SKILL).tools
+            if name in tools and (search or name not in SEARCH_TOOLS)]
 
 
 def run_agent(d, chat_model, max_steps=120):
@@ -273,6 +312,24 @@ def run_agent(d, chat_model, max_steps=120):
                 HumanMessage(f"用户的请求：{d.request}\n目标城市：{cities}\n只找校招和应届岗位。开始。")]
     result = agent.invoke({"messages": messages}, {"recursion_limit": max_steps})
     return planner.summarize_messages(result["messages"])
+
+
+def find_sites(d, chat_model, max_steps=80):
+    """Steps 1 to 5 of the skill for several directions at once: find and register companies' sites, no search."""
+    agent = planner.build_agent(chat_model, build_tools(d, search=False))
+    roles = "\n".join(f"- {r['label']}（岗位叫法：{'、'.join(r['keywords'])}）" for r in d.profile["roles"])
+    task = (f"用户的请求：为下面几个岗位方向找招这类校招岗位的企业：\n{roles}\n"
+            f"目标城市：{'、'.join(d.profile['cities']) or '不限'}\n"
+            "只做第 1 到第 5 步：找企业、核对、登记。优先找目标城市有岗位、系统还没有在搜的企业。"
+            "不用做第 6 步，登记之后由搜索 Agent 统一搜索。开始。")
+    try:
+        result = agent.invoke({"messages": [SystemMessage(skills.get(SKILL).instructions), HumanMessage(task)]},
+                              {"recursion_limit": max_steps})
+        return planner.summarize_messages(result["messages"])
+    except GraphRecursionError:         # still guessing: what it checked and registered so far is kept
+        return [{"type": "answer", "text": f"步数用完，停止找企业：核对了 {len(d.probed)} 家。"}]
+    finally:
+        d.register_named()
 
 
 # ---------------------------------------------------------------- run

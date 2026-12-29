@@ -22,7 +22,7 @@ export default function Collections() {
         <div>
           <h1>采集</h1>
           <p>搜索规划 Agent 用 list_sources、search_jobs、save_jobs 三个工具，在企业官网和校招平台上按你的岗位方向和城市找岗位，
-            重复的不再保存。想覆盖更多企业，在「开始采集」里选「按专业方向找新企业」：校招来源发现技能会先找到企业的招聘系统并登记。{all.length ? `一共采集 ${all.length} 次，保存了 ${saved} 个新岗位。` : ""}</p>
+            重复的不再保存。想覆盖更多企业，在「开始采集」里选「按我的经历找」，模型读经历库推荐方向，再去找新企业；或选「按专业方向找新企业」，自己写方向。{all.length ? `一共采集 ${all.length} 次，保存了 ${saved} 个新岗位。` : ""}</p>
         </div>
         <button className="primary" onClick={() => setStarting(true)}>开始采集</button>
       </header>
@@ -47,6 +47,7 @@ function CollectionRow({ c, index }: { c: CollectionBrief; index: number }) {
         <span className="prow-when"><b>{formatTime(c.started_at)}</b><small>{duration(c.started_at, c.finished_at) || "—"}</small></span>
         <span className="prow-main">
           <span className="prow-title">{c.mode.startsWith("discover") ? `校招来源发现${c.query ? `：${c.query}` : ""}`
+            : c.mode.startsWith("explore") ? `按经历找岗位${c.query ? `：${c.query}` : ""}`
             : c.mode === "agent" ? "Agent 模式" : c.mode === "rules" ? "规则模式" : c.mode}</span>
           <span className="prow-meta">搜索 {s.searches ?? 0} 次 · 看到 {s.seen ?? 0} 个岗位{s.duplicates ? ` · 重复 ${s.duplicates} 个` : ""}
             {s.errors ? ` · ${s.errors} 次出错` : ""}</span>

@@ -103,6 +103,18 @@ class DiscoverBody(BaseModel):
     mode: str = "auto"
 
 
+class DirectionBody(BaseModel):
+    label: str
+    keywords: list[str] = Field(default_factory=list)
+    why: str = ""
+
+
+class ExploreBody(BaseModel):
+    directions: list[DirectionBody] = Field(default_factory=list)      # empty: propose them first
+    mode: str = "auto"
+    add_to_profile: bool = False
+
+
 def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_options=None, workers=2,
                serve_frontend=True):
     settings = settings or get_settings()
@@ -484,6 +496,29 @@ def create_app(settings=None, toolkit=None, checkpointer_factory=None, collect_o
         """The campus-source discovery skill: find the companies and recruiting sites for a field, then search them."""
         try:
             return {"collection_id": manager.start_discovery(body.request, body.mode)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/directions")
+    def get_directions():
+        """The last directions proposed from the experiences library, or null."""
+        from ..agents import suggest
+        return {"suggestion": suggest.latest(settings, toolkit.outputs_dir)}
+
+    @app.post("/api/directions", status_code=202)
+    def propose_directions():
+        """Read the experiences library and propose job directions; follow /api/jobs/{job}/events."""
+        try:
+            return {"job": manager.start_suggestion()}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/explore", status_code=202)
+    def start_exploration(body: ExploreBody):
+        """Find new companies for the directions, then search every site for them."""
+        try:
+            return {"collection_id": manager.start_exploration([d.model_dump() for d in body.directions], body.mode,
+                                                               body.add_to_profile)}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 

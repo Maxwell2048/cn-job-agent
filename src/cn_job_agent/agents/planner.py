@@ -159,6 +159,10 @@ class Workspace:
             if TEST_POSTING.search(job.title):
                 result["errors"].append(f"{external_id}「{job.title}」是招聘方标注的测试岗位，不保存")
                 continue
+            rule = profile_excluded(job.title, self.profile)
+            if rule:                        # the seeker's own rule: not left to the model's judgment
+                result["errors"].append(f"{external_id}「{job.title}」含「{rule['word']}」，是求职者不要的岗位类型，不保存")
+                continue
             if self._known_ids(source, [job.external_id]):
                 result["duplicates"].append(job.external_id)
                 self.duplicates.append(job.external_id)
@@ -366,13 +370,17 @@ def profile_brief(profile):
     excluded = exclusion_text(profile)
     if excluded:
         social += f"\n不要的岗位类型：标题{excluded}的不保存"
+    # Directions proposed from the experiences library say what the seeker has done (agents/suggest.py).
+    why = "\n".join(f"- {r['label']}：{r['why']}" for r in profile.get("roles") or [] if r.get("why"))
+    if why:
+        social += (f"\n求职者做过的事（据此判断岗位标题是否适合，也可以自己想关键词以外的岗位叫法去搜）：\n{why}")
     return (f"目标岗位：{roles}\n目标城市：{'、'.join(profile.get('cities') or [])}\n"
             f"可计入的全职工作经验：{profile.get('experience_years') or 0} 年；已毕业，找校招和应届岗位，{social}。")
 
 
-def run_agent(ws, chat_model, max_steps=40):
+def run_agent(ws, chat_model, max_steps=40, note=""):
     agent = build_agent(chat_model, build_tools(ws))
-    messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(profile_brief(ws.profile) + "\n\n开始搜索。")]
+    messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(profile_brief(ws.profile) + note + "\n\n开始搜索。")]
     result = agent.invoke({"messages": messages}, {"recursion_limit": max_steps})
     return summarize_messages(result["messages"])
 
